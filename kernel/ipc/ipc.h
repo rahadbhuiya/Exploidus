@@ -9,11 +9,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/*  tunables  */
 #define IPC_QUEUE_DEPTH  8          /* messages buffered per process      */
 #define IPC_MSG_PAYLOAD  120        /* bytes of user payload per message  */
 
-/*  message struct  */
 typedef struct {
     uint32_t from_pid;              /* sender PID (filled by kernel)      */
     uint32_t type;                  /* caller-defined message type        */
@@ -21,7 +19,6 @@ typedef struct {
     uint32_t len;                   /* bytes valid in data[]              */
 } ipc_msg_t;                        /* 132 bytes                          */
 
-/*  per-process IPC queue  */
 typedef struct {
     ipc_msg_t queue[IPC_QUEUE_DEPTH];
     uint8_t   head;                 /* dequeue index                      */
@@ -31,7 +28,6 @@ typedef struct {
     bool      waiting;              /* true when process is blocked on recv */
 } ipc_state_t;
 
-/*  subsystem API  */
 void ipc_init(void);
 
 /*
@@ -47,13 +43,6 @@ ipc_state_t *ipc_alloc_state(void);
  */
 void ipc_free_state(ipc_state_t *s);
 
-/*
- * ipc_send — copy msg into dst_pid's inbox.
- *   Returns  0  on success.
- *   Returns -1  if dst_pid doesn't exist.
- *   Returns -2  if dst_pid's inbox is full.
- *   Wakes dst_pid if it is blocked in ipc_recv().
- */
 int ipc_send(uint32_t dst_pid, const ipc_msg_t *msg);
 
 /*

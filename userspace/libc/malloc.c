@@ -25,7 +25,6 @@ static size_t align_up(size_t n)
     return (n + ALIGN - 1) & ~(size_t)(ALIGN - 1);
 }
 
-/* Get a new region from kernel via mmap */
 static block_t *new_region(size_t need)
 {
     size_t total = sizeof(block_t) + need;
@@ -46,7 +45,6 @@ void *malloc(size_t n)
     if (!n) return (void *)0;
     n = align_up(n < MIN_BLOCK ? MIN_BLOCK : n);
 
-    /* Search free list */
     block_t **pp = &g_free_list;
     while (*pp) {
         block_t *b = *pp;

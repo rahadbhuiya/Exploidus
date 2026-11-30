@@ -2,19 +2,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/*
- * time.h — real calendar time support, backed by the CMOS RTC
- * (kernel/drivers/rtc.c) rather than just uptime()-since-boot.
- *
- * Honest limitations:
- *   - No timezone support: localtime() == gmtime() always (UTC).
- *   - clock() has 10ms resolution (CLOCKS_PER_SEC=100), matching the
- *     actual scheduler tick rate — not padded with fake precision.
- *   - strftime() supports the common specifiers (Y y m d H M S j p A
- *     a B b w c x X %), not the full C99 set (no %z %Z %U %W %V %G
- *     %g %e — Lua's os.date rarely needs these in practice).
- */
-
 typedef int64_t time_t;
 typedef int64_t clock_t;
 

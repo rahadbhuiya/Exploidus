@@ -1,6 +1,5 @@
 #include "yolish.h"
 
-/*  Memory pools  */
 static Env  envpool[4096]; static int envidx=0;
 static Val  arrpool[2048]; static int arridx=0;
 static Val  fldpool[512];  static int fldidx=0;
@@ -21,7 +20,6 @@ static char (*alloc_nm(int n))[32]{
 
 char g_src_dir[512];
 
-/*  Environment  */
 Env *env_new(Env *parent){
     if(envidx>=4096){ ys_stderr("[YS] env stack overflow\n"); envidx=8; }
     Env *e=&envpool[envidx++];
@@ -47,7 +45,6 @@ void env_def(Env *e,const char *name,Val v){
     e->vals[e->count++]=v;
 }
 
-/*  Value constructors  */
 static Val make_nil(void){
     Val r; r.type=VT_NIL; r.ival=0; r.fval=0; r.bval=0;
     r.sval[0]=0; r.fn_node=0; r.fn_env=0;
@@ -83,7 +80,6 @@ static Val make_cap(const char *path,int perm,int64_t fd,
     return r;
 }
 
-/*  Value helpers  */
 static int64_t val_int(Val v){
     if(v.type==VT_INT)   return v.ival;
     if(v.type==VT_FLOAT) return v.fval/1000;
@@ -114,7 +110,6 @@ static void int_to_str(int64_t n,char *buf){
     while(i>0){buf[j++]=tmp[--i];} buf[j]=0;
 }
 
-/*  Print value  */
 void ys_print_val(Val v){
     if(v.type==VT_INT){
         char b[24]; int_to_str(v.ival,b); puts(b);
@@ -155,14 +150,12 @@ void ys_print_val(Val v){
     }
 }
 
-/*  Forwards  */
 static Val eval_block(Node *b,Env *parent);
 static Val call_builtin(const char *name,Node **args,int argc,Env *env);
 
 #define EVAL_SAFE(n,env,dest) do{ eval_node((n),(env)); \
     memcpy(&(dest),&g_return_val,sizeof(Val)); }while(0)
 
-/*  Global signals  */
 static int g_returning=0;
 static Val g_return_val;
 static int g_cur_line=0;
@@ -171,7 +164,6 @@ static int g_throwing=0;
 static char g_throw_msg[512];
 static Val  g_throw_val;
 
-/*  Runtime error  */
 void ys_error(int line,const char *msg){
     char buf[256]; int n=0;
     const char *pre="[YS] error";
@@ -190,7 +182,6 @@ void ys_error(int line,const char *msg){
     ys_print(buf);
 }
 
-/*  Struct registry  */
 #define MAX_STRUCTS 16
 static struct {
     char name[32];
@@ -199,7 +190,6 @@ static struct {
 } structs[MAX_STRUCTS];
 static int nstructs=0;
 
-/*  String interpolation  */
 static Val eval_interp_str(const char *s,Env *env){
     char out[512]; int oi=0;
     int i=0;
@@ -287,7 +277,6 @@ static Val eval_interp_str(const char *s,Env *env){
     return make_str(out);
 }
 
-/*  Module function call  */
 __attribute__((noinline))
 static Val call_module_fn(Val *fv2,Node *n,Env *env){
     Node *fd=fv2->fn_node;
@@ -308,7 +297,6 @@ static Val call_module_fn(Val *fv2,Node *n,Env *env){
     return _mod_result;
 }
 
-/*  eval_node  */
 __attribute__((noinline)) Val eval_node(Node *n,Env *env){
     if(!n) return make_nil();
     switch(n->kind){
@@ -786,7 +774,6 @@ __attribute__((noinline)) Val eval_node(Node *n,Env *env){
     }
 }
 
-/*  eval_block  */
 static Val eval_block(Node *b,Env *parent){
     if(!b) return make_nil();
     Env *e=env_new(parent);
@@ -799,7 +786,6 @@ static Val eval_block(Node *b,Env *parent){
     return last;
 }
 
-/*  call_builtin  */
 static Val call_builtin(const char *name,Node **args,int argc,Env *env){
     if(g_throwing) return make_nil();
 
@@ -1182,8 +1168,6 @@ static Val call_builtin(const char *name,Node **args,int argc,Env *env){
         exit(code);
     }
 
-    /*  Capability builtins (kernel version)  */
-
     /*
      * cap.open(path, perm) → cap
      * Opens a file via kernel fd, mints a BLAKE3 token via SYS_CAP_CREATE.
@@ -1254,7 +1238,6 @@ static Val call_builtin(const char *name,Node **args,int argc,Env *env){
         return make_int(cap.type==VT_CAP?cap.cap_perm:0);
     }
 
-    /*  spawn("path", "intent") — fork + exec with intent  */
     if(strcmp_u(name,"spawn")==0){
         if(argc < 1){ ys_error(0,"spawn: need path"); return make_nil(); }
         Val path_val = eval_node(args[0], env);
@@ -1279,7 +1262,6 @@ static Val call_builtin(const char *name,Node **args,int argc,Env *env){
     return make_nil();
 }
 
-/*  eval_program  */
 Val eval_program(Node *prog,Env *env){
     Val last=make_nil();
     for(int i=0;i<prog->stmtc;i++) last=eval_node(prog->stmts[i],env);

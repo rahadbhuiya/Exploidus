@@ -86,10 +86,10 @@ static void keyboard_irq_handler(interrupt_frame_t *frame)
     if (g_e0) {
         g_e0 = false;
         switch (scancode) {
-            case 0x48: push_ansi('A'); return;   /* UP    -> ESC [ A */
-            case 0x50: push_ansi('B'); return;   /* DOWN  -> ESC [ B */
-            case 0x4D: push_ansi('C'); return;   /* RIGHT -> ESC [ C */
-            case 0x4B: push_ansi('D'); return;   /* LEFT  -> ESC [ D */
+            case 0x48: push_ansi('A'); return;
+            case 0x50: push_ansi('B'); return;
+            case 0x4D: push_ansi('C'); return;
+            case 0x4B: push_ansi('D'); return;
             case 0x47: push_ansi('H'); return;   /* Home  -> ESC [ H */
             case 0x4F: push_ansi('F'); return;   /* End   -> ESC [ F */
             /* Delete: ESC [ 3 ~ (4 bytes) */
@@ -148,7 +148,6 @@ void keyboard_init(void)
     kb_wait_write();
     outb(KB_STATUS_PORT, 0xAE);
 
-    /* Read controller configuration byte */
     kb_wait_write();
     outb(KB_STATUS_PORT, 0x20);
     kb_wait_read();
@@ -158,7 +157,6 @@ void keyboard_init(void)
     cfg |= 0x01;
     cfg &= (uint8_t)~0x10;
 
-    /* Write configuration byte back */
     kb_wait_write();
     outb(KB_STATUS_PORT, 0x60);
     kb_wait_write();
@@ -168,7 +166,7 @@ void keyboard_init(void)
     kb_wait_write();
     outb(KB_DATA_PORT, 0xF4);
     kb_wait_read();
-    (void)inb(KB_DATA_PORT); /* read ACK */
+    (void)inb(KB_DATA_PORT);
 
     irq_register(KB_IRQ, keyboard_irq_handler);
     serial_print("[KBD] keyboard initialized, IRQ1 enabled\n");

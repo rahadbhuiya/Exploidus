@@ -50,8 +50,6 @@ static int match_tk(Lexer *l, TokenKind k){
     if(check(l,k)){eat(l);return 1;} return 0;
 }
 
-
-
 static Node *parse_primary(Lexer *l){
     Token t=cur(l);
     if(t.kind==TK_INT){   eat(l); Node*n=alloc_node(ND_INT);n->ival=t.ival;return n;}
@@ -268,7 +266,6 @@ static Node *parse_expr(Lexer *l){
     return left;
 }
 
-
 static Node *parse_block(Lexer *l){
     expect(l,TK_LBRACE);
     Node *block=alloc_node(ND_BLOCK);
@@ -287,8 +284,6 @@ static Node *parse_block(Lexer *l){
     block->stmts=stmts; block->stmtc=cnt;
     return block;
 }
-
-
 
 static Node *parse_stmt(Lexer *l){
     Token t=cur(l);
@@ -400,7 +395,7 @@ static Node *parse_stmt(Lexer *l){
         }
         eat(l); /* eat TK_FN */
         Node *n=alloc_node(ND_FN);
-        /* copy annotation into node */
+
         for(int i=0;ann_name[i]&&i<31;i++) n->type[i]=ann_name[i];
         n->type[31]=0;
         for(int i=0;ann_arg[i]&&i<255;i++) n->sval[i]=ann_arg[i];
@@ -463,7 +458,7 @@ static Node *parse_stmt(Lexer *l){
         n->body=parse_block(l);
         return n;
     }
-    
+
     /* match x { pat => body, ... } */
     if(t.kind==TK_MATCH){
         eat(l);

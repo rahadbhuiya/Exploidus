@@ -40,9 +40,6 @@ static void list_remove(slab_page_t **head, slab_page_t *page)
     page->prev = NULL;
 }
 
-/*
- * Initialize a new physical page as a slab
- */
 static slab_page_t *slab_page_create(kmem_cache_t *cache)
 {
     uint64_t phys = pmm_alloc(ZONE_GREEN);
@@ -61,7 +58,6 @@ static slab_page_t *slab_page_create(kmem_cache_t *cache)
     sp->total = usable_bytes / cache->obj_size;
     sp->inuse = 0;
 
-    /* Build the freelist */
     uint8_t *curr = (uint8_t *)data_start;
     sp->freelist = curr;
 
@@ -94,7 +90,7 @@ void slab_init(void)
 kmem_cache_t *kmem_cache_create(const char *name, size_t size)
 {
     (void)name;
-    /* Find existing matching size or return general cache for efficiency */
+
     for (int i = 0; i < NUM_GENERAL_CACHES; i++) {
         if (g_slab_sizes[i] >= size) {
             return &g_general_caches[i];

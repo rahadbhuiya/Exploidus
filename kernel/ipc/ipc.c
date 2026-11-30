@@ -15,20 +15,16 @@
 /* Forward declaration — process.h already includes ipc.h so this is safe */
 extern process_t *proc_get(uint32_t pid);
 
-/*  init  */
-
 void ipc_init(void)
 {
     serial_print("[IPC ] IPC subsystem ready\n");
 }
 
-/*  per-process state lifecycle  */
-
 ipc_state_t *ipc_alloc_state(void)
 {
     ipc_state_t *s = (ipc_state_t *)kmalloc(sizeof(ipc_state_t));
     if (!s) return NULL;
-    /* zero the whole struct: head=tail=count=0, waiting=false */
+
     uint8_t *p = (uint8_t *)s;
     for (uint32_t i = 0; i < sizeof(ipc_state_t); i++) p[i] = 0;
     return s;
@@ -38,8 +34,6 @@ void ipc_free_state(ipc_state_t *s)
 {
     if (s) kfree(s);
 }
-
-/*  send  */
 
 int ipc_send(uint32_t dst_pid, const ipc_msg_t *msg)
 {
@@ -60,7 +54,6 @@ int ipc_send(uint32_t dst_pid, const ipc_msg_t *msg)
         return -2;  /* inbox full */
     }
 
-    /* Copy message into tail slot */
     ipc_msg_t *slot = &s->queue[s->tail];
     uint32_t copy_len = msg->len;
     if (copy_len > IPC_MSG_PAYLOAD) copy_len = IPC_MSG_PAYLOAD;
@@ -84,16 +77,8 @@ int ipc_send(uint32_t dst_pid, const ipc_msg_t *msg)
 
     __asm__ volatile ("sti" ::: "memory");
 
-    /* NOTE: previously logged "[IPC ] woke PID ..." here on every
-     * message that woke a blocked receiver — that's every keystroke
-     * and every routed window event. Each serial_print busy-waits on
-     * real UART timing, so this was adding measurable per-keystroke
-     * latency system-wide. */
-
     return 0;
 }
-
-/*  recv (blocking)  */
 
 int ipc_recv(ipc_msg_t *out)
 {
@@ -127,8 +112,6 @@ int ipc_recv(ipc_msg_t *out)
         /* We get here after ipc_send() re-enqueued us */
     }
 }
-
-/*  recv (non-blocking)  */
 
 int ipc_recv_nb(ipc_msg_t *out)
 {

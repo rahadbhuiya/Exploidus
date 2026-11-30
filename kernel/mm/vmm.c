@@ -39,41 +39,18 @@ static uint64_t alloc_table(uint64_t *entry)
     return p;
 }
 
-
-/*  vmm_init  */
-
-
 void vmm_init(void)
 {
     kernel_pml4 = read_cr3() & ~0xFFFULL;
     serial_print("[VMM] init OK\n");
 }
 
-
-/*  vmm_get_kernel_pml4  */
-/*                                                                       */
-/*  Returns the physical address of the original kernel PML4 saved at  */
-/*  boot time. Every new process PML4 must be initialised by copying   */
-/*  all 512 entries from this table so that:                            */
-/*    - Kernel code/data at low physical addresses (PML4 entry 0) is   */
-/*      accessible while running kernel code in that process context.   */
-/*    - Upper-half kernel mappings (entries 256-511) are also present.  */
-/*                                                                       */
-/*  Kernel pages do NOT have the USER bit set, so user-mode code        */
-/*  cannot read or write them even though they appear in the PML4.      */
-
-
 uint64_t vmm_get_kernel_pml4(void)
 {
     return kernel_pml4;
 }
 
-
-/*  vmm_make_user_pml4    */
-/*                                                                       */
-/*  Allocate a fresh PML4 pre-populated with all kernel mappings.      */
 /*  Call this from elf_load() instead of allocating a bare zeroed page. */
-
 
 uint64_t vmm_make_user_pml4(void)
 {
@@ -83,18 +60,11 @@ uint64_t vmm_make_user_pml4(void)
     uint64_t *new_pml4  = phys_to_virt(phys);
     uint64_t *kpml4     = phys_to_virt(kernel_pml4);
 
-    /* Copy ALL 512 kernel entries — this includes the low-half kernel
-     * identity mappings (entry 0 where the kernel binary lives) as
-     * well as any upper-half mappings (entries 256-511).             */
     for (int i = 0; i < 512; i++)
         new_pml4[i] = kpml4[i];
 
     return phys;
 }
-
-
-/*  vmm_map — map into the global kernel PML4     */
-
 
 bool vmm_map(uint64_t phys, uint64_t virt, uint64_t flags)
 {
@@ -112,10 +82,6 @@ bool vmm_map(uint64_t phys, uint64_t virt, uint64_t flags)
     __asm__ volatile ("invlpg (%0)" :: "r"(virt) : "memory");
     return true;
 }
-
-
-/*  vmm_map_into — map into an arbitrary PML4   */
-
 
 bool vmm_map_into(uint64_t pml4_phys, uint64_t phys,
                   uint64_t virt, uint64_t flags)
@@ -135,10 +101,6 @@ bool vmm_map_into(uint64_t pml4_phys, uint64_t phys,
     __asm__ volatile ("invlpg (%0)" :: "r"(virt) : "memory");
     return true;
 }
-
-
-/*  vmm_unmap — remove mapping from the kernel PML4  */
-
 
 void vmm_unmap_into(uint64_t pml4_phys, uint64_t virt)
 {
@@ -164,9 +126,7 @@ void vmm_unmap(uint64_t virt)
     vmm_unmap_into(kernel_pml4, virt);
 }
 
-
 /*  vmm_get_phys */
-
 
 uint64_t vmm_get_phys_into(uint64_t pml4_phys, uint64_t virt)
 {
@@ -197,9 +157,7 @@ uint64_t vmm_get_phys(uint64_t virt)
     return vmm_get_phys_into(kernel_pml4, virt);
 }
 
-
 /*  vmm_switch */
-
 
 void vmm_switch(uint64_t pml4)
 {
@@ -239,9 +197,6 @@ bool vmm_handle_page_fault(void *frame_ptr, uint64_t cr2)
 
     bool is_stack_access = (cr2 <= stack_top && cr2 >= stack_limit && cr2 >= (frame->rsp - 256));
 
-    /*
-     * Check 2: Dynamic anonymous mmap/heap space.
-     */
     bool is_mmap_access = (g_current_proc->mmap_top != 0 &&
                            cr2 >= 0x400000000000ULL &&
                            cr2 <= g_current_proc->mmap_top);

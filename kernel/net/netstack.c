@@ -9,10 +9,6 @@
 #include "../drivers/serial.h"
 #include <string.h>
 
-
-/*  Ethernet frame dispatcher   */
-
-
 void eth_input(netif_t *iface, netbuf_t *buf)
 {
     if (buf->len < (uint16_t)sizeof(eth_hdr_t)) {
@@ -41,10 +37,6 @@ void eth_input(netif_t *iface, netbuf_t *buf)
 
     netbuf_free(buf);
 }
-
-
-/*  Full network stack initialization     */
-
 
 void net_init(void)
 {
@@ -89,13 +81,6 @@ void net_init(void)
 
     serial_print("[NET ] Stack online\n");
 }
-
-
-/*  net_poll — drain the NIC receive ring       */
-/*                                                                       */
-/*  Called from the idle loop and/or from a timer IRQ.                  */
-/*  The e1000 does not use IRQ-driven receive in this implementation;   */
-/*  instead we poll on every scheduler tick.                            */
 
 void net_poll(void)
 {

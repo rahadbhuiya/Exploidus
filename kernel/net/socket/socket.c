@@ -104,7 +104,6 @@ int net_connect(int fd, ip4_t ip, uint16_t port)
             tcp_conn_t *listener = tcp_listen_find(port);
             if (!listener) return -1;
 
-            /* Create connected pair directly */
             tcp_conn_t *server_side = tcp_conn_alloc_for_loopback(listener, s->local_port, iface->ip);
             tcp_conn_t *client_side = tcp_conn_alloc_for_loopback_client(port, s->local_port, iface->ip);
 
@@ -125,13 +124,6 @@ int net_connect(int fd, ip4_t ip, uint16_t port)
         s->remote_ip   = ip;
         s->remote_port = port;
 
-        /* Spin until connected or timeout. Real wall-clock deadline
-         * (g_uptime_ticks, 100Hz PIT) rather than a loop-iteration
-         * count — an iteration count doesn't reliably measure elapsed
-         * time since how long each iteration takes depends on system
-         * load (how much work net_poll()/sched_yield() end up doing),
-         * so the old count-based version could time out far sooner or
-         * later than intended depending on what else was running. */
         uint64_t deadline = g_uptime_ticks + 500; /* ~5 seconds */
         while (!tcp_is_connected(s->tcp_conn) && g_uptime_ticks < deadline) {
             net_poll();
@@ -176,7 +168,6 @@ int net_accept(int fd)
         sched_yield();
     }
 
-    /* Create a new socket for the accepted connection */
     int nfd = net_socket(SOCK_TCP);
     if (nfd < 0) { tcp_close(accepted); return -1; }
 
@@ -222,13 +213,6 @@ int net_recv(int fd, void *buf, uint16_t len)
             n = tcp_recv(s->tcp_conn, buf, len);
             if (n > 0) break;
 
-            /* Connection closing — but the remote may have sent data
-             * right before the FIN (HTTP/1.0 Connection: close does
-             * exactly this: full body followed immediately by FIN).
-             * If tcp_recv returned 0 here, it means the receive buffer
-             * is genuinely empty NOW.  Give it one more net_poll pass
-             * to ensure any still-queued DMA frames are flushed into
-             * the TCP buffer before concluding there is nothing left. */
             if (s->tcp_conn->state == TCP_CLOSED ||
                 s->tcp_conn->state == TCP_CLOSE_WAIT) {
                 net_poll();

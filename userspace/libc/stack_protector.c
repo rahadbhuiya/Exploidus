@@ -1,20 +1,6 @@
 #include <stdint.h>
 #include "syscall.h"
 
-/*
- * Userspace counterpart to kernel/arch/x86_64/stack_protector.c --
- * see that file's comment for the full explanation of why these
- * symbols need to exist at all under -fstack-protector-strong in a
- * freestanding/no-libc environment.
- *
- * Every userspace binary needs its OWN copy of this (it's a global
- * per-process, not something the kernel can share out), which is why
- * this lives in userspace/libc rather than being kernel-provided --
- * including the minimal shell binary, which doesn't link the rest of
- * libc (see the Makefile: shell links crt0+setjmp+its own .c files
- * only, not $(LIBC_OBJS)) but still needs this object explicitly
- * added to its link line.
- */
 uintptr_t __stack_chk_guard = 0xBADC0FFEE0DDF00DULL;
 
 static inline int has_rdrand(void)
@@ -60,19 +46,11 @@ void __stack_chk_init(void)
 __attribute__((noreturn))
 void __stack_chk_fail(void)
 {
-    /* Deliberately raw syscalls here, not puts()/exit() -- those are
-     * #ifndef __EXPLOIDUS_LIBC__ guarded in syscall.h (this file
-     * compiles WITH that flag set, as part of LIBC_C_SRCS, since
-     * stdio.c provides its own real puts() and a name clash would
-     * otherwise result), so they aren't visible from here. */
+
     static const char msg[] = "\n*** stack smashing detected ***\n";
     syscall3(SYS_WRITE, 2 /* stderr */, (uint64_t)(uintptr_t)msg,
              sizeof(msg) - 1);
-    syscall1(SYS_EXIT, 134); /* 128 + SIGABRT(6), matching glibc's
-                                * convention for how a stack-smashing
-                                * abort's exit code looks to a
-                                * parent/shell waiting on this
-                                * process */
+    syscall1(SYS_EXIT, 134);
     for (;;) { } /* satisfy noreturn -- SYS_EXIT never actually returns,
                    * but the compiler can't know that */
 }

@@ -45,7 +45,6 @@ void icmp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
 
     if (hdr->type != ICMP_ECHO_REQUEST) return;
 
-    /* Verify checksum */
     uint16_t saved = hdr->checksum;
     hdr->checksum  = 0;
     uint16_t cksum = inet_cksum(buf->data, buf->len);
@@ -61,7 +60,6 @@ void icmp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
     serial_printhex((uint64_t)ntohs(hdr->seq));
     serial_print("\n");
 
-    /* Build reply */
     netbuf_t *reply = netbuf_alloc();
     if (!reply) return;
 
@@ -80,10 +78,6 @@ void icmp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
 done:
     netbuf_free(reply);
 }
-
-
-/*  icmp_send_echo   */
-
 
 int icmp_send_echo(ip4_t dst, uint16_t seq)
 {

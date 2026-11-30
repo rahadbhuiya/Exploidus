@@ -7,7 +7,7 @@
 typedef struct kmem_cache kmem_cache_t;
 
 typedef struct slab_page {
-    uint64_t          magic;       /* SLAB_MAGIC */
+    uint64_t          magic;
     kmem_cache_t     *cache;       /* Owner cache */
     void             *freelist;    /* Head of free objects in this page */
     uint32_t          inuse;       /* Allocated objects count */

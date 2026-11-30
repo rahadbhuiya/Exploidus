@@ -2,30 +2,8 @@
 #include <stdint.h>
 #include "../libc/syscall.h"
 
-/*
- * SSH binary packet protocol (RFC 4253 Section 6), unencrypted mode
- * only (no MAC, block size fixed at 8 per the RFC's own minimum) --
- * this is the framing used from right after the identification
- * string exchange (sshd.c) until SSH_MSG_NEWKEYS, and what
- * SSH_MSG_KEXINIT rides in.
- *
- * After NEWKEYS the same transport switches to the encrypted path.
- */
+#define SSH_PACKET_MAX 35000
 
-#define SSH_PACKET_MAX 35000  /* generous, safely above real KEXINIT
-                                 * sizes; also the working ceiling
-                                 * chacha20poly1305.c's MAC_DATA_MAX
-                                 * (40KB) and ed25519.c's
-                                 * ED25519_SCRATCH_MAX assume other
-                                 * SSH data will fit under */
-
-/*
- * Transport: one per connection. Owns the sequence numbers and the
- * per-direction cipher state, so the same ssh_send()/ssh_recv() work
- * before NEWKEYS (plaintext framing, RFC 4253 Section 6) and after
- * (chacha20-poly1305@openssh.com, see sshd_packet.c). Sequence
- * numbers count every packet, plaintext ones included.
- */
 typedef struct {
     cap_token_t cap;
     int         fd;
@@ -47,11 +25,6 @@ int ssh_send(ssh_transport_t *t, const uint8_t *payload, uint32_t payload_len);
  * not trust `out`. */
 int32_t ssh_recv(ssh_transport_t *t, uint8_t *out);
 
-/* Switch one direction to chacha20-poly1305@openssh.com with the 64-byte
- * key (K_2 main || K_1 header). Call right AFTER our NEWKEYS has been
- * sent (send direction) / the peer's NEWKEYS has been received (recv
- * direction). In strict-kex mode that direction's sequence number
- * resets to 0 here. */
 void ssh_transport_start_send_crypto(ssh_transport_t *t, const uint8_t key[64]);
 void ssh_transport_start_recv_crypto(ssh_transport_t *t, const uint8_t key[64]);
 
@@ -70,16 +43,6 @@ void ssh_transport_wipe(ssh_transport_t *t);
  */
 uint32_t ssh_kexinit_build(uint8_t *out, const uint8_t cookie[16]);
 
-/*
- * ssh_kexinit_check -- parses a peer's SSH_MSG_KEXINIT payload
- * (`data`, `len` bytes, starting at the SSH_MSG_KEXINIT byte itself)
- * and checks whether it offers each algorithm this server requires
- * (see the .c file for the exact set) somewhere in the matching
- * name-list. Logs what the peer offered in every category either
- * way. Returns 1 if every required algorithm is present in the
- * peer's corresponding list, 0 otherwise (or on a malformed
- * payload).
- */
 int ssh_kexinit_check(const uint8_t *data, uint32_t len);
 
 /*
@@ -95,12 +58,4 @@ int ssh_kexinit_check(const uint8_t *data, uint32_t len);
  */
 int ssh_kexinit_wrong_guess(const uint8_t *data, uint32_t len);
 
-/*
- * ssh_kexinit_peer_strict -- 1 if the peer's kex_algorithms list
- * contains "kex-strict-c-v00@openssh.com". We always advertise the
- * server marker, so this alone decides whether strict KEX (Terrapin
- * countermeasure) applies: sequence numbers reset to 0 at each
- * NEWKEYS, and nothing but the KEX messages is accepted before
- * NEWKEYS. Only meaningful on the peer's FIRST KEXINIT.
- */
 int ssh_kexinit_peer_strict(const uint8_t *data, uint32_t len);

@@ -1,33 +1,11 @@
-/*
- * rahu -- Exploidus Package Manager
- *
- * Usage:
- *   rahu install <package>
- *   rahu remove  <package>
- *   rahu list
- *   rahu search  <query>
- *   rahu update
- *
- * Downloads .fozu package archives from the Exploidus package
- * registry and unpacks them. A .fozu file can bundle more than one
- * installed file (a binary plus config files, etc) with a name and
- * version -- see tools/mkfozu.py for the exact container format and
- * unpack_fozu() below for the reader.
- *
- * Each installed package's file list is recorded at
- * /var/rahu/installed/<pkg>.list (one absolute path per line) so
- * `rahu remove` can clean up every file a package put down, not just
- * a single guessed /bin/<pkg> path.
- */
+
 
 #include "../libc/syscall.h"
 
-/*  Registry  */
 #define REGISTRY_HOST  "10.0.2.2"
 #define REGISTRY_PORT  9090
 #define REGISTRY_PATH  "/packages/"
 
-/*  Helpers  */
 static void print(const char *s) { puts(s); }
 static void println(const char *s) { puts(s); putc('\n'); }
 static void print_uint(uint64_t n)
@@ -101,8 +79,6 @@ static void hex_encode(const uint8_t *in, int len, char *out)
     }
     out[len*2] = 0;
 }
-
-/*  .fozu package format (see tools/mkfozu.py)  */
 
 static int read_exact(int fd, void *buf, uint64_t n)
 {
@@ -230,11 +206,6 @@ static int extract_one_file(int src_fd, const char *install_path,
     return 0;
 }
 
-/* Unpacks a .fozu container already downloaded to fozu_path. Extracts
- * every contained file to its recorded install path and writes
- * /var/rahu/installed/<pkg>.list (one absolute path per line) so
- * `rahu remove` can find everything again later.
- * Returns the number of files installed, or -1 on error. */
 static int unpack_fozu(const char *fozu_path, const char *pkg_name, int depth)
 {
     int fd = open(fozu_path, 0);
@@ -266,11 +237,6 @@ static int unpack_fozu(const char *fozu_path, const char *pkg_name, int depth)
     print("[rahu]   package: "); print(name_buf);
     print(" v"); println(ver_buf);
 
-    /* Dependencies: install any that aren't already on the system
-     * before touching this package's own files, same order a real
-     * package manager would use. depth guards against a dependency
-     * cycle (A needs B needs A) spinning forever -- MAX_DEP_DEPTH
-     * levels is far more than any real chain should need. */
     uint32_t dep_count;
     if (read_u32(fd, &dep_count) < 0) { close(fd); return -1; }
 
@@ -351,10 +317,6 @@ fail:
     return installed > 0 ? installed : -1;
 }
 
-
-
-/*  Commands  */
-
 static void cmd_help(void)
 {
     println("Rahu -- Exploidus Package Manager");
@@ -379,7 +341,7 @@ static void cmd_update(void)
 
     static uint8_t index_buf[65536];
     static char url[256];
-    /* Build URL: http://REGISTRY_HOST:9090/index.json */
+
     const char *parts[] = { "http://", REGISTRY_HOST, ":9090/index.json", (const char*)0 };
     int pos = 0;
     for (int i = 0; parts[i]; i++) {
@@ -402,7 +364,6 @@ static void cmd_update(void)
     }
     index_buf[n] = 0;
 
-    /* Write index to /var/rahu/index.json */
     int64_t w = file_write("/var/rahu/index.json", index_buf, (uint64_t)n);
     if (w < 0) {
         println("[rahu] Failed to save index.");
@@ -492,14 +453,6 @@ static void write_manifest_entry(const char *pkg, uint64_t size)
     file_write("/var/rahu/installed.json", buf, (uint64_t)pos);
 }
 
-/*
- * install_package -- downloads, verifies, and unpacks one .fozu
- * package, recursively installing any of its dependencies first
- * (see unpack_fozu). depth is 0 for a package the user asked for
- * directly, and increases by one per level of recursion into
- * dependencies -- see MAX_DEP_DEPTH.
- * Returns 1 on success, 0 on failure.
- */
 static int install_package(const char *pkg, int depth)
 {
     ensure_rahu_dirs();
@@ -519,7 +472,6 @@ static int install_package(const char *pkg, int depth)
     for (const char *s = ".fozu";          *s && sp < 79;) staging_path[sp++] = *s++;
     staging_path[sp] = 0;
 
-    /* Build download URL: http://host:port/packages/pkg.fozu */
     int pos = 0;
     for (const char *s = "http://";          *s && pos < 255;) url[pos++] = *s++;
     for (const char *s = REGISTRY_HOST;      *s && pos < 255;) url[pos++] = *s++;
@@ -548,15 +500,6 @@ static int install_package(const char *pkg, int depth)
 
     print("[rahu] Downloaded "); print_uint((uint64_t)n); println(" bytes.");
 
-    /* Best-effort BLAKE3 integrity check against /var/rahu/index.json.
-     * No entry on record → install proceeds with a warning.
-     * Confirmed mismatch → refuse and remove.
-     *
-     * NOTE: the kernel BLAKE3 is single-chunk-only above 1024 bytes
-     * (see kernel/crypto/blake3.c), so for larger files this hash will
-     * differ from standard BLAKE3 tools -- that's expected. Use
-     * tools/gen_index.py on the server side; it replicates the same
-     * quirk so the hashes line up. */
     if (have_expected) {
         char actual_hex[65];
         hex_encode(digest, 32, actual_hex);
@@ -667,12 +610,6 @@ static void cmd_remove(const char *pkg)
 {
     if (!pkg || !*pkg) { println("[rahu] Usage: rahu remove <package>"); return; }
 
-    /* Refuse to remove a package something else installed still
-     * needs -- read /var/rahu/installed/<pkg>.dependents (written by
-     * record_dependent() during those packages' own installs) and
-     * check whether any name listed there is still actually
-     * installed (a dependent could itself have been removed since,
-     * leaving a stale entry -- that's fine, just skip it). */
     {
         static char dependents_path[96];
         int dp = 0;
@@ -775,7 +712,6 @@ static void cmd_list(void)
     if (hist == 0) println("  (none yet)");
 }
 
-/*  Entry point  */
 void main(int argc, char **argv)
 {
     if (argc < 2) { cmd_help(); return; }

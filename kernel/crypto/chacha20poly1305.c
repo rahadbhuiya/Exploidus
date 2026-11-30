@@ -33,11 +33,6 @@ static size_t pad16_len(size_t len) {
     return rem == 0 ? 0 : 16 - rem;
 }
 
-/* Builds the Poly1305 input per RFC 8439 Section 2.8:
- *   AAD | pad16(AAD) | ciphertext | pad16(ciphertext) |
- *   len(AAD) as 8-byte LE | len(ciphertext) as 8-byte LE
- * into g_mac_data, returning its total length, or 0 if it would not
- * fit in MAC_DATA_MAX. */
 static size_t build_mac_data(const uint8_t *aad, size_t aad_len,
                               const uint8_t *ct, size_t ct_len) {
     size_t aad_pad = pad16_len(aad_len);
@@ -83,13 +78,7 @@ void chacha20poly1305_encrypt(uint8_t *out, const uint8_t *plaintext,
 
     size_t mac_len = build_mac_data(aad, aad_len, out, plaintext_len);
     if (mac_len == 0) {
-        /* Message too large for MAC_DATA_MAX -- ciphertext above is
-         * still valid (chacha20_xor has no size limit of its own),
-         * but we cannot produce a trustworthy tag for it. Zero the
-         * tag rather than leave it uninitialized; a caller that
-         * doesn't check for this failure mode and sends a
-         * zero-tagged packet anyway will simply fail authentication
-         * on the receiving end, not silently look valid. */
+
         memset(tag, 0, CHACHA20POLY1305_TAGLEN);
         return;
     }

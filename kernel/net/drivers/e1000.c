@@ -5,10 +5,6 @@
 #include "../../mm/kmalloc.h"
 #include <string.h>
 
-
-/*  e1000 MMIO register offsets    */
-
-
 #define E1000_CTRL    0x0000
 #define E1000_STATUS  0x0008
 #define E1000_EECD    0x0010
@@ -64,10 +60,6 @@
 #define RDESC_STAT_DD   0x01
 #define RDESC_STAT_EOP  0x02
 
-
-/*  Descriptor ring sizes — must be multiples of 8                      */
-
-
 #define TX_RING_SIZE  16
 #define RX_RING_SIZE  16
 
@@ -89,10 +81,6 @@ typedef struct __attribute__((packed)) {
     uint8_t  errors;
     uint16_t special;
 } e1000_rx_desc_t;
-
-
-/*  Driver state  */
-
 
 static volatile uint32_t *g_mmio    = NULL;
 static netif_t            g_iface;
@@ -116,10 +104,7 @@ static inline void e1000_write(uint32_t reg, uint32_t val)
 
 static void e1000_read_mac(void)
 {
-    /*
-     * Read MAC from Receive Address registers.
-     * RAL contains bytes 0-3, RAH contains bytes 4-5.
-     */
+
     uint32_t ral = e1000_read(E1000_RAL);
     uint32_t rah = e1000_read(E1000_RAH);
 
@@ -131,9 +116,7 @@ static void e1000_read_mac(void)
     g_iface.mac.b[5] = (uint8_t)((rah >>  8) & 0xFF);
 }
 
-
 /*  Transmit */
-
 
 /* Per-descriptor TX bounce buffers — NIC DMA's from these, not from netbuf */
 static uint8_t g_tx_bufs[TX_RING_SIZE][2048];
@@ -154,7 +137,6 @@ bool e1000_transmit(netif_t *iface, netbuf_t *buf)
         __asm__ volatile ("pause");
     }
 
-    /* Copy payload into per-slot bounce buffer so caller can free buf safely */
     uint16_t len = buf->len;
     if (len > sizeof(g_tx_bufs[tail])) len = sizeof(g_tx_bufs[tail]);
     memcpy(g_tx_bufs[tail], buf->data, len);
@@ -169,10 +151,6 @@ bool e1000_transmit(netif_t *iface, netbuf_t *buf)
 
     return true;
 }
-
-
-/*  Receive poll — called from net_poll() in the main loop   */
-
 
 extern void eth_input(netif_t *iface, netbuf_t *buf);
 
@@ -213,10 +191,6 @@ void e1000_poll(void)
     e1000_write(E1000_RDT, (tail == 0) ? RX_RING_SIZE - 1 : tail - 1);
 }
 
-
-/*  Initialization  */
-
-
 bool e1000_init(void)
 {
     pci_device_t *pdev = pci_find_device(0x8086, 0x100E);
@@ -234,7 +208,6 @@ bool e1000_init(void)
     pci_enable_bus_mastering(pdev);
     pci_enable_memory_space(pdev);
 
-    /* Read BAR0 — MMIO base address */
     uint32_t bar0 = (uint32_t)pdev->bar_address[0];
     g_mmio = (volatile uint32_t *)(uintptr_t)bar0;
 
@@ -253,7 +226,6 @@ bool e1000_init(void)
     /* Disable interrupts */
     e1000_write(E1000_IMC, 0xFFFFFFFF);
 
-    /* Read MAC address */
     e1000_read_mac();
     serial_print("[e1000] MAC=");
     for (int i = 0; i < 6; i++) {
@@ -262,7 +234,6 @@ bool e1000_init(void)
     }
     serial_print("\n");
 
-    /* Set up TX ring */
     memset(g_tx_ring, 0, sizeof(g_tx_ring));
     /* Mark all descriptors as done so the first TX doesn't stall */
     for (int i = 0; i < TX_RING_SIZE; i++)
@@ -279,7 +250,6 @@ bool e1000_init(void)
                 (0x40 << TCTL_COLD_SHIFT));
     e1000_write(E1000_TIPG, 0x0060200A);
 
-    /* Set up RX ring */
     memset(g_rx_ring, 0, sizeof(g_rx_ring));
     for (int i = 0; i < RX_RING_SIZE; i++) {
         g_rx_ring[i].addr   = (uint64_t)(uintptr_t)g_rx_bufs[i];
@@ -289,7 +259,7 @@ bool e1000_init(void)
     e1000_write(E1000_RDBAL, (uint32_t)(uintptr_t)g_rx_ring);
     e1000_write(E1000_RDBAH, (uint32_t)((uintptr_t)g_rx_ring >> 32));
     e1000_write(E1000_RDLEN, RX_RING_SIZE * sizeof(e1000_rx_desc_t));
-    
+
     e1000_write(E1000_RDT,  RX_RING_SIZE - 1);
     e1000_write(E1000_RCTL,
                 RCTL_EN | RCTL_BAM | RCTL_UPE | RCTL_MPE | RCTL_BSIZE_2K | RCTL_SECRC);

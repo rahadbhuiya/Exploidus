@@ -5,8 +5,6 @@
 #include "../drivers/pci.h"
 #include <string.h>
 
-/*  Port I/O helpers (same pattern as e1000.c / ata.c)  */
-
 static inline void outl(uint16_t port, uint32_t val)
 {
     __asm__ volatile ("outl %0, %1" : : "a"(val), "Nd"(port) : "memory");
@@ -31,8 +29,6 @@ static inline void outb(uint16_t port, uint8_t val)
 {
     __asm__ volatile ("outb %0, %1" : : "a"(val), "Nd"(port) : "memory");
 }
-
-/*  UHCI I/O register offsets (from IOBASE, all little-endian)  */
 
 #define UHCI_USBCMD    0x00  /* 16-bit */
 #define UHCI_USBSTS    0x02  /* 16-bit */
@@ -180,11 +176,7 @@ static void dump_td(const char *label, const uhci_td_t *td)
     serial_print("\n");
 }
 
-#define UHCI_MAX_DATA_TDS 8  /* supports up to 64 bytes at the smallest
-                               * legal max-packet-size (8) -- enough
-                               * for a typical simple HID config
-                               * descriptor (Config+Interface+HID+
-                               * Endpoint = ~34 bytes) */
+#define UHCI_MAX_DATA_TDS 8
 
 /*
  * Synchronous control transfer: SETUP + optional multi-packet DATA
@@ -230,7 +222,7 @@ static bool uhci_control_transfer(uint8_t device_addr,
         for (uint32_t i = 0; i < n_data_tds; i++) {
             uint16_t this_len = remaining < max_packet
                                ? remaining : (uint16_t)max_packet;
-            bool toggle = (i % 2 == 0) ? true : false; /* DATA1,DATA0,... */
+            bool toggle = (i % 2 == 0) ? true : false;
 
             td_data[i].token  = td_token(data_in ? USB_PID_IN : USB_PID_OUT,
                                           device_addr, 0, toggle, this_len);
@@ -490,7 +482,6 @@ bool uhci_bulk_transfer(uint8_t device_addr, uint8_t endpoint,
     return true;
 }
 
-
 /*
  * Full enumeration sequence for one device found on a root port:
  * 1. GET_DESCRIPTOR(Device, 8 bytes) at address 0 -- learn
@@ -511,7 +502,6 @@ static void uhci_enumerate_device(void)
         0x00, 0x00        /* wLength -- filled in per-call below */
     };
 
-    /* --- Step 1: partial (8-byte) descriptor at address 0 --- */
     uint8_t setup1[8];
     memcpy(setup1, get_desc_setup, 8);
     setup1[6] = 8; setup1[7] = 0; /* wLength = 8 */
@@ -531,7 +521,6 @@ static void uhci_enumerate_device(void)
     serial_printhex(max_packet);
     serial_print("\n");
 
-    /* --- Step 2: SET_ADDRESS(1), still at address 0 --- */
     const uint8_t set_addr_setup[8] = {
         0x00, 0x05,       /* bmRequestType, bRequest = SET_ADDRESS */
         0x01, 0x00,       /* wValue = new address (1) */
@@ -546,7 +535,6 @@ static void uhci_enumerate_device(void)
     busy_wait_ms(10); /* spec minimum is 2ms; generous margin */
     serial_print("[UHCI] SET_ADDRESS(1) ok, device now at address 1\n");
 
-    /* --- Step 3: full (18-byte) descriptor at the new address --- */
     uint8_t setup2[8];
     memcpy(setup2, get_desc_setup, 8);
     setup2[6] = 18; setup2[7] = 0; /* wLength = 18 */
@@ -575,12 +563,10 @@ static void uhci_enumerate_device(void)
         serial_print("\n");
     }
 
-    /* --- Step 4: configuration descriptor (9-byte header first, to
-     * learn wTotalLength, then the full thing) --- */
     static uint8_t cfg9[9] __attribute__((aligned(16)));
     memset(cfg9, 0, sizeof(cfg9));
     const uint8_t get_cfg_setup9[8] = {
-        0x80, 0x06,       /* GET_DESCRIPTOR */
+        0x80, 0x06,
         0x00, 0x02,       /* Descriptor Type 2 (CONFIGURATION), Index 0 */
         0x00, 0x00,
         0x09, 0x00        /* wLength = 9 (header only) */
@@ -630,9 +616,8 @@ static void uhci_enumerate_device(void)
     serial_printhex(cfg_info.if_protocol);
     serial_print("\n");
 
-    /* --- Step 5: SET_CONFIGURATION --- */
     uint8_t set_cfg_setup[8] = {
-        0x00, 0x09,             /* SET_CONFIGURATION */
+        0x00, 0x09,
         config_value, 0x00,     /* wValue = the config to activate */
         0x00, 0x00, 0x00, 0x00
     };
@@ -645,9 +630,6 @@ static void uhci_enumerate_device(void)
     serial_printhex(config_value);
     serial_print(") ok, device configured\n");
 
-    /* --- Step 6: class-specific probe, just to prove the relevant
-     * transfer type works end-to-end. Neither of these is a real,
-     * persistent driver (see the NOTE at the end of each branch). */
     if (cfg_info.if_class == USB_CLASS_HID && cfg_info.have_interrupt_in) {
         serial_print("[UHCI] interrupt-IN endpoint=");
         serial_printhex(cfg_info.interrupt_in_addr);
@@ -703,13 +685,6 @@ static void uhci_enumerate_device(void)
     }
 }
 
-/*
- * Reset one root port and report whether a device is present
- * afterward. Per the UHCI spec, unlike OHCI, a UHCI controller does
- * NOT necessarily auto-enable a port after reset -- software is
- * expected to check Port Enabled (PED) itself and set it if a device
- * is still connected. That quirk is handled below.
- */
 static bool uhci_reset_port(int port)
 {
     uint16_t status = portsc_read(port);
@@ -820,15 +795,8 @@ bool uhci_init(void)
         return false;
     }
 
-    /* Clear any stale status bits (write-1-to-clear register). */
     sts_write(0xFFFF);
 
-    /* Install the frame list, with every entry pointing at our one
-     * persistent control QH (idle/Terminate element for now). A QH
-     * with Terminate element is cheap for the HC to skip, so linking
-     * it into all 1024 entries up front means transfers can be
-     * kicked off later just by changing the QH's element pointer --
-     * no need to touch the frame list itself again. */
     g_control_qh.head_link    = UHCI_PTR_TERMINATE;
     g_control_qh.element_link = UHCI_PTR_TERMINATE;
     memset(g_frame_list, 0, sizeof(g_frame_list));

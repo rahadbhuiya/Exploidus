@@ -1,19 +1,7 @@
-/*
- * exploish — Exploidus Interactive Shell
- *
- * The first user-space process. Runs as PID 5.
- * Reads commands from stdin, forks+execs them.
- *
- * Built with: x86_64-elf-gcc -ffreestanding -nostdlib
- * Linked with: crt0.asm
- */
+
 
 #include "../libc/syscall.h"
 #include "exploish_cmds.h"
-
-
-/*  Terminal I/O   */
-
 
 static void print(const char *s)
 {
@@ -48,10 +36,6 @@ static char read_char(void)
     return c;
 }
 
-
-/*  Line editor — reads one line from stdin into buf        */
-
-/*  history  */
 #define HIST_SIZE 32
 #define HIST_LEN  256
 static char  hist_buf[HIST_SIZE][HIST_LEN];
@@ -85,32 +69,19 @@ static const char *hist_get(int idx)
     return hist_buf[slot];
 }
 
-/*  redraw_line 
-   Redraws the entire input buffer from scratch.
-   cur_col : current screen cursor column relative to editable area start
-   buf/len : full input buffer and its length
-   pos     : where cursor should end up after redraw
-   old_len : previous visible length (to erase leftover chars)
-*/
 static void redraw_line(const char *buf, int len, int pos, int old_len, int cur_col)
 {
-    /* 1. move back to column 0 of editable area */
+
     for (int i = 0; i < cur_col; i++) write(STDOUT_FILENO, "\b", 1);
-    /* 2. print entire new buffer */
+
     for (int i = 0; i < len; i++) putc(buf[i]);
-    /* 3. erase leftover chars if buffer shrank */
+
     for (int i = len; i < old_len; i++) putc(' ');
     for (int i = len; i < old_len; i++) write(STDOUT_FILENO, "\b", 1);
-    /* 4. move cursor from end back to pos */
+
     for (int i = len; i > pos; i--) write(STDOUT_FILENO, "\b", 1);
 }
 
-/*  cursor blink helpers 
-    VGA driver ANSI escape  
-    cursor character  print:
-   cursor_on  : '_' print  backspace  
-   cursor_off : space print  backspace  
-*/
 static void cursor_on(void)
 {
     write(STDOUT_FILENO, "_\b", 2);
@@ -135,7 +106,7 @@ static int read_line(char *buf, int max)
     cur_visible = 1;
 
     while (1) {
-        /*  non-blocking read  */
+
         char c = 0;
         int got = (int)read(STDIN_FILENO, &c, 1);
 
@@ -153,7 +124,6 @@ static int read_line(char *buf, int max)
         /* got a key — hide cursor while processing, redraw after */
         if (cur_visible) { cursor_off(); cur_visible = 0; }
 
-        /*  ESC sequence  */
         if (c == 0x1B) {
             char c2 = read_char();
             if (c2 != '[') goto redraw;   /* ignore unknown ESC sequences */
@@ -239,7 +209,6 @@ static int read_line(char *buf, int max)
             goto redraw;
         }
 
-        /*  Enter  */
         if (c == '\n' || c == '\r') {
             buf[len] = '\0';
             putc('\n');
@@ -247,7 +216,6 @@ static int read_line(char *buf, int max)
             break;
         }
 
-        /*  Backspace  */
         if (c == '\b' || c == 127) {
             if (pos > 0) {
                 int old_len = len;
@@ -260,21 +228,18 @@ static int read_line(char *buf, int max)
             goto redraw;
         }
 
-        /*  Ctrl-A — go to start  */
         if (c == 0x01) {
             for (int i = 0; i < pos; i++) write(STDOUT_FILENO, "\b", 1);
             pos = 0;
             goto redraw;
         }
 
-        /*  Ctrl-E — go to end  */
         if (c == 0x05) {
             for (int i = pos; i < len; i++) putc(buf[i]);
             pos = len;
             goto redraw;
         }
 
-        /*  Ctrl-K — kill to end  */
         if (c == 0x0B) {
             int old_len = len;
             len = pos;
@@ -284,14 +249,12 @@ static int read_line(char *buf, int max)
             goto redraw;
         }
 
-        /*  Ctrl-C  */
         if (c == 0x03) {
             write(STDOUT_FILENO, "^C\n", 3);
             buf[0] = '\0';
             return 0;
         }
 
-        /*  Ctrl-L — clear screen  */
         if (c == 0x0C) {
             for (int i = 0; i < 40; i++) putc('\n');
             write(STDOUT_FILENO, buf, (size_t)len);
@@ -319,10 +282,6 @@ redraw:
     buf[len] = '\0';
     return len;
 }
-
-
-/*  String helpers  */
-
 
 static int str_eq(const char *a, const char *b)
 {
@@ -352,9 +311,7 @@ static const char *skip_spaces(const char *s)
     return s;
 }
 
-
 /*  Built-in commands */
-
 
 static void cmd_help(void)
 {
@@ -565,9 +522,6 @@ static void cmd_audit(void)
     }
 }
 
-
-/*  rahu package manager — delegates to /bin/rahu binary  */
-
 static void cmd_rahu(const char *args)
 {
     const char *a = skip_spaces(args);
@@ -579,10 +533,6 @@ static void cmd_rahu(const char *args)
     if (pid < 0) println("rahu: failed to spawn /bin/rahu");
     else waitpid(pid);
 }
-
-/*  Clear screen (VT100 escape)   */
-
-
 
 static void cmd_ls(const char *path)
 {
@@ -644,7 +594,7 @@ static void cmd_ls(const char *path)
 static void cmd_touch(const char *path)
 {
     if (!*path) { println("Usage: touch <file>"); return; }
-    /* build absolute path */
+
     char ap[256];
     if (path[0] == '/') {
         int i = 0;
@@ -688,13 +638,10 @@ static void cmd_cat(const char *path)
     close(fd);
 }
 
-
-
 static void cmd_edit(const char *path)
 {
     if (!path || !*path) { println("Usage: edit <file>"); return; }
 
-    /* Read existing content */
     static char buf[4096];
     int blen = 0;
     int fd = open(path, 0);
@@ -728,7 +675,6 @@ static void cmd_edit(const char *path)
     while (running) {
         print("> ");
 
-        /* Read line */
         int li = 0;
         char c = 0;
         while (li < 255) {
@@ -778,9 +724,8 @@ static void cmd_edit(const char *path)
 }
 static void cmd_write(const char *args)
 {
-    /* write <file> <text> */
-    if (!*args) { println("Usage: write <file> <text>"); return; }
 
+    if (!*args) { println("Usage: write <file> <text>"); return; }
 
     const char *p = args;
     while (*p && *p != ' ') p++;
@@ -823,9 +768,6 @@ static void cmd_write(const char *args)
     print("written to: "); println(abspath);
 }
 
-
-
-/*  helper: layered shadow  */
 static void draw_shadow(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
 {
     fb_rect(x+6, y+6, w, h, rgb(2,  2,  6 ));
@@ -833,7 +775,6 @@ static void draw_shadow(uint32_t x, uint32_t y, uint32_t w, uint32_t h)
     fb_rect(x+2, y+2, w, h, rgb(7,  5,  18));
 }
 
-/*  helper: gradient rect (top→bottom)  */
 static void grad_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                       uint8_t r1, uint8_t g1, uint8_t b1,
                       uint8_t r2, uint8_t g2, uint8_t b2)
@@ -846,7 +787,6 @@ static void grad_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
     }
 }
 
-/*  helper: icon box (circle-based)  */
 static void draw_icon(uint32_t x, uint32_t y,
                       const char *line1, const char *line2, const char *label,
                       uint32_t border, uint32_t bg, uint32_t fg1, uint32_t fg2,
@@ -898,7 +838,6 @@ static void draw_icon(uint32_t x, uint32_t y,
     fb_str(x + 4, y + 70, label, rgb(210,220,255), desk_bg);
 }
 
-/*  helper: draw one window  */
 static void draw_window(uint32_t wx, uint32_t wy, uint32_t ww, uint32_t wh,
                         const char *title,
                         uint8_t tr, uint8_t tg, uint8_t tb,
@@ -955,7 +894,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
 {
     uint32_t desk_bg = rgb(8,5,28);
 
-    /*  Background: deep space gradient  */
     for (uint32_t y = 0; y < h - 40; y++) {
         uint8_t r = (uint8_t)(6  + y * 12 / h);
         uint8_t g = (uint8_t)(3  + y *  6 / h);
@@ -963,7 +901,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
         fb_rect(0, y, w, 1, rgb(r, g, b));
     }
 
-    /*  Sidebar panel  */
     grad_rect(0, 0, 100, h-40, 12,9,32, 16,11,40);
     fb_rect(99,  0, 1, h-40, rgb(70,45,130));
     fb_rect(100, 0, 1, h-40, rgb(20,10,45));
@@ -981,7 +918,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
               rgb(170,80,230), rgb(28,14,38),
               rgb(215,135,255), rgb(165,80,220), desk_bg);
 
-    /*  Main window: Terminal  */
     uint32_t wx = 108, wy = 36;
     uint32_t ww = w - 128;
     uint32_t wh = (h - 40) * 6 / 10;
@@ -1031,7 +967,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
     /* cursor */
     fb_rect(tx+144, ty+206, 8, 14, rgb(100,180,255));
 
-    /*  Second window: System Info  */
     uint32_t wx2 = wx+50, wy2 = wy + wh + 12;
     uint32_t ww2 = ww - 30;
     uint32_t wh2 = (h - 40) - wh - 20;
@@ -1067,7 +1002,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
                "Intent Engine       Running",        rgb(190,90,255), bg2);
     }
 
-    /*  Taskbar  */
     grad_rect(0, h-40, w, 40, 10,8,28, 16,12,36);
     fb_rect(0, h-41, w, 1, rgb(110,75,220));
     fb_rect(0, h-40, w, 1, rgb(55, 35,130));
@@ -1094,15 +1028,6 @@ static void __attribute__((unused)) draw_desktop(uint32_t w, uint32_t h)
     /* clock */
     fb_str(w-72, h-27, "00:00:00", rgb(190,175,255), rgb(0,0,0));
 }
-
-
-
-
-/*  Window state  */
-
-
-
-
 
 static uint32_t g_rng = 0xDEADBEEF;
 static uint32_t rng(void) {
@@ -1136,7 +1061,6 @@ static void cmd_shutdown(void)
     uint32_t white = rgb(220, 230, 255);
     uint32_t dim   = rgb(40, 60, 120);
 
-    /* Phase 1 — glitch scanlines */
     for (int f = 0; f < 25; f++) {
         fb_clear(navy);
         for (int i = 0; i < 18; i++) {
@@ -1156,11 +1080,9 @@ static void cmd_shutdown(void)
         sleep_ticks(2);
     }
 
-    /* Phase 2 — fade to navy */
     fb_clear(navy);
     sleep_ticks(15);
 
-    /* Phase 3 — big title */
     uint32_t cx = w / 2;
     uint32_t cy = h / 2;
 
@@ -1186,7 +1108,6 @@ static void cmd_shutdown(void)
     sleep_ticks(10);
     fb_str(cx - 56, cy + 14, "See you again!", rgb(150, 200, 255), dim);
 
-    /* Phase 4 — sparkle dots around box */
     for (int pass = 0; pass < 3; pass++) {
         for (int i = 0; i < 60; i++) {
             uint32_t x = cx - 140 + rng() % 280;
@@ -1220,7 +1141,6 @@ static void cmd_reboot(void)
     uint32_t cx = w / 2;
     uint32_t cy = h / 2;
 
-    /* Phase 1: screen wipe */
     for (uint32_t y = 0; y < h; y += 4) {
         fb_rect(0, y, w, 4, rgb(0, 0, 0));
         if (y % 20 == 0) fb_flip();
@@ -1230,7 +1150,6 @@ static void cmd_reboot(void)
     fb_flip();
     sleep_ticks(10);
 
-    /* Phase 2: glitch - amber/orange theme for reboot */
     for (int f = 0; f < 20; f++) {
         for (int i = 0; i < 12; i++) {
             uint32_t y  = rng() % h;
@@ -1245,7 +1164,6 @@ static void cmd_reboot(void)
         fb_clear(rgb(0, 0, 0));
     }
 
-    /* Phase 3: center panel */
     uint32_t pw = 320, ph = 140;
     uint32_t px = cx - pw/2, py = cy - ph/2;
     uint32_t title_bg = rgb(30, 10, 5);
@@ -1277,7 +1195,6 @@ static void cmd_reboot(void)
     fb_flip();
     sleep_ticks(8);
 
-    /* Phase 4: typewriter title */
     const char *title = "EXPLOIDUS OS";
     uint32_t tlen = 0;
     while (title[tlen]) tlen++;
@@ -1301,7 +1218,6 @@ static void cmd_reboot(void)
     }
     fb_flip();
 
-    /* Phase 5: status messages */
     sleep_ticks(8);
     fb_str(cx-68, py+58, "Saving system state...",   rgb(100, 200, 100), title_bg);
     fb_flip();
@@ -1318,7 +1234,6 @@ static void cmd_reboot(void)
     fb_str(cx-52, py+112, "See you soon!", rgb(80, 80, 80), title_bg);
     fb_flip();
 
-    /* Phase 6: wipe out */
     sleep_ticks(40);
     for (uint32_t y = 0; y < h; y += 2) {
         fb_rect(0, y,   w, 1, rgb(0,0,0));
@@ -1375,7 +1290,7 @@ static void cmd_sleep(const char *args)
     fb_flip();
 
     for (int i = 0; i <= secs; i++) {
-        /* fill progress */
+
         uint32_t filled = (uint32_t)((uint64_t)i * bw / (uint64_t)secs);
         fb_rect(bx, by, filled, bh, rgb(80,50,200));
 
@@ -1411,11 +1326,6 @@ static void cmd_sleep(const char *args)
     println("");
 }
 
-
-
-
-
-
 static void cmd_ping(const char *arg)
 {
     if (!*arg) { println("Usage: ping <a.b.c.d>"); return; }
@@ -1433,22 +1343,12 @@ static void cmd_ping(const char *arg)
     else println("Request timeout.");
 }
 
-
-
-
-
-
-
-
 static void cmd_clear(void)
 {
     /* VGA console ANSI   —  newline  scroll  */
     for (int i = 0; i < 40; i++) putc('\n');
 }
 
-
-
-/*  cnsl-unblock / cnsl-status  */
 static uint32_t parse_ip4(const char *s)
 {
     uint32_t a=0,b=0,c=0,d=0;
@@ -1524,8 +1424,6 @@ static void cmd_cnsl(const char *args)
     println("cnsl: unknown subcommand. try: cnsl-unblock <ip>  |  cnsl-ttl <ip>");
 }
 
-
-/*  cnsl-list  */
 static void cmd_cnsl_list(void)
 {
     cnsl_list_entry_t entries[32];
@@ -1553,7 +1451,6 @@ static void cmd_cnsl_list(void)
 }
 
 /*  Command dispatcher */
-
 
 static void dispatch(const char *line)
 {
@@ -1601,7 +1498,7 @@ static void dispatch(const char *line)
     } else if (str_starts(l, "edit ")) {
         cmd_edit(skip_spaces(l + 5));
     } else if (str_starts(l, "write ")) {
-        cmd_write(skip_spaces(l + 6));   
+        cmd_write(skip_spaces(l + 6));
     } else if (str_eq(l, "mousetest")) {
         int32_t mx, my, btn;
         mouse_pos(&mx, &my, &btn);
@@ -1806,7 +1703,7 @@ static void dispatch(const char *line)
             }
 
             if (pid < 0) {
-                /* Check if the file is a .fozu package archive */
+
                 int chk_fd = -1;
                 const char *cand = 0;
                 if ((chk_fd = open(binpath, 0)) >= 0) {
@@ -1840,10 +1737,6 @@ static void dispatch(const char *line)
         }
 }
 
-
-/*  main    */
-
-
 int main(void)
 {
     char line[256];
@@ -1853,13 +1746,6 @@ int main(void)
      * echo/backspace handling so it doesn't double up with ours. */
     tty_set_raw(1);
 
-    /* Drop from root (inherited from init) to the regular user the
-     * prompt already claims to be ("star@exploidus") -- see
-     * sys_setuid()'s comment for what this is and isn't. This is what
-     * makes the owner/other permission distinction in vfs_open()
-     * actually observable from here on: without this, the shell (and
-     * everything it spawns, like rahu/lua) would stay root and every
-     * file's owner check would trivially bypass. */
     setuid(UID_DEFAULT_USER);
 
     println("");
@@ -1880,7 +1766,6 @@ int main(void)
         print(cwd);
         print("]\n\xe2\x95\xb0\xe2\x94\x80# ");
 
-        /* Read command */
         int n = read_line(line, (int)sizeof(line));
         if (n < 0) break;
 

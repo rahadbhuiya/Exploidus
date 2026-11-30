@@ -18,7 +18,6 @@
 #include "../libc/syscall.h"
 #include "compositor.h"
 
-/*  tunables  */
 #define MAX_WINDOWS      16
 #define FRAME_TICKS      2      /* min ticks between repaints (~50fps at 100Hz PIT) */
 #define TITLEBAR_H       28     /* px — compact title bar  */
@@ -27,7 +26,6 @@
 #define SHADOW_BLUR      6      /* window drop shadow radius           */
 #define CORNER_R         8      /* window corner radius                */
 
-/*  desktop palette (Cybersecurity dark cyan & neon green theme)  */
 #define COL_DESKTOP      0x0A0F14
 #define COL_SURFACE      0x121B24
 #define COL_ELEVATED     0x1A2634
@@ -41,7 +39,6 @@
 #define COL_BTN_MIN      0xFFB300
 #define COL_BTN_MAX      0x00FF66
 
-/*  helpers  */
 static void _puts(const char *s) { write(1, s, strlen(s)); }
 static void _putc(char c)        { write(1, &c, 1); }
 
@@ -63,7 +60,6 @@ static void _memset(void *dst, uint8_t v, uint32_t n)
     while (n--) *d++ = v;
 }
 
-/*  window descriptor  */
 typedef struct {
     uint32_t  shm_id;
     uint32_t *pixels;          /* mapped VA of app's SHM buffer          */
@@ -77,29 +73,17 @@ typedef struct {
     uint8_t   fade_alpha;      /* fade-in veil strength, 0 = fully faded in */
 } window_t;
 
-/*  compositor state  */
 static window_t g_windows[MAX_WINDOWS];
 static int      g_win_count  = 0;
 static int      g_focused    = -1;  /* index of focused window          */
 
-/*  cascade position for new windows  */
 static int32_t  g_cascade_x  = 40;
 static int32_t  g_cascade_y  = 50;
 
-/*  drag state  */
 static int      g_drag_win   = -1;  /* window index being dragged, -1=none */
 static int32_t  g_drag_off_x = 0;  /* mouse offset from window origin   */
 static int32_t  g_drag_off_y = 0;
 
-/*
- * Pending damage tracking for the partial-redraw fast path (see the
- * main loop below). g_dirty_win is:
- *   -1  no damage pending
- *   >=0 damage pending, all of it inside this one window -- (dirty_x,
- *       dirty_y, dirty_w, dirty_h) is the screen-space union rect
- *   -2  damage spans more than one window (or we don't know it
- *       doesn't) -- always falls back to a full composite
- */
 static int      g_dirty_win = -1;
 static int32_t  g_dirty_x = 0, g_dirty_y = 0;
 static uint32_t g_dirty_w = 0, g_dirty_h = 0;
@@ -107,8 +91,6 @@ static uint32_t g_dirty_w = 0, g_dirty_h = 0;
 static uint32_t g_screen_w   = 0;
 static uint32_t g_screen_h   = 0;
 static uint32_t g_fb_active  = 0;
-
-/*  window management  */
 
 static window_t *find_win(uint32_t shm_id)
 {
@@ -134,8 +116,6 @@ static void free_win(window_t *w)
     }
     _memset(w, 0, sizeof(window_t));
 }
-
-/*  inline draw helpers (direct to SYS_FB_* syscalls)  */
 
 static inline uint32_t blend(uint32_t bg, uint32_t fg, uint8_t a)
 {
@@ -186,8 +166,6 @@ static void draw_circle(int cx, int cy, int r, uint32_t col)
 {
     fb_circle(cx, cy, r, col);
 }
-
-/*  desktop background  */
 
 static void draw_wallpaper(void)
 {
@@ -323,8 +301,6 @@ static int dock_hit(int32_t mx, int32_t my)
     return -1;
 }
 
-/*  window chrome (title bar + buttons)  */
-
 static void draw_window_chrome(window_t *w)
 {
     int wx = w->x;
@@ -364,8 +340,6 @@ static void draw_window_chrome(window_t *w)
     draw_rect(wx, wy + TITLEBAR_H + (int)w->h, ww, 1, COL_BORDER);  /* bottom */
 }
 
-/*  blit app pixel buffer to framebuffer  */
-
 static void blit_window(window_t *w)
 {
     if (!w->pixels) return;
@@ -392,16 +366,6 @@ static void blit_window(window_t *w)
     fb_blit(sx, sy, sw, h, w->pixels, COL_DESKTOP);
 }
 
-/*
- * draw_fade_veil -- simple window-open animation. A freshly-created
- * window starts under a solid desktop-colored veil (fade_alpha ~220)
- * and this thins it out by FADE_STEP each redraw until it hits 0, so
- * the window appears to fade in rather than just snapping into
- * existence. This is a veil blended on top of the already-blitted
- * window content (real per-pixel translucency, via fb_blend_rect),
- * not a change to the window's own pixels, so it works for any
- * window regardless of what it draws.
- */
 #define FADE_STEP 44
 static void draw_fade_veil(window_t *w)
 {
@@ -423,14 +387,6 @@ static int any_window_fading(void)
     return 0;
 }
 
-/*
- * fully_occluded_by_focused -- true if window w's on-screen bounds
- * (chrome included, if decorated) are entirely covered by the
- * focused window sitting on top of it. Common case: a background
- * window sits fully behind a maximized/near-full-screen focused
- * one -- skip the wasted chrome redraw + blit for it entirely
- * instead of drawing pixels that get immediately painted over.
- */
 static int fully_occluded_by_focused(const window_t *w)
 {
     if (g_focused < 0 || !g_windows[g_focused].valid) return 0;
@@ -447,8 +403,6 @@ static int fully_occluded_by_focused(const window_t *w)
 
     return fw->x <= w->x && fy0 <= wy0 && fx1 >= wx1 && fy1 >= wy1;
 }
-
-/*  full composite frame  */
 
 static void composite_frame(void)
 {
@@ -475,16 +429,9 @@ static void composite_frame(void)
     }
 
     draw_dock();
-    /* NOTE: NO fb_flip() here — caller draws cursor then flips once */
+
 }
 
-/*
- * Lightweight composite for pure cursor movement: repaints windows +
- * dock only, skipping draw_wallpaper()'s gradient (many per-pixel
- * circle draws). The caller is responsible for erasing the old cursor
- * glyph with a flat COL_DESKTOP patch first — any window/dock content
- * that belongs on top of that patch gets redrawn here.
- */
 static void composite_frame_light(void)
 {
     for (int i = 0; i < MAX_WINDOWS; i++) {
@@ -505,8 +452,6 @@ static void composite_frame_light(void)
     }
     draw_dock();
 }
-
-/*  IPC message handlers  */
 
 static void handle_win_create(ipc_msg_t *msg)
 {
@@ -545,7 +490,6 @@ static void handle_win_create(ipc_msg_t *msg)
     w->valid     = 1;
     w->fade_alpha = 220;   /* start almost fully veiled, fades to 0 in the main loop */
 
-    /* Copy title */
     int ti = 0;
     while (p->title[ti] && ti < 47) { w->title[ti] = p->title[ti]; ti++; }
     w->title[ti] = 0;
@@ -584,7 +528,6 @@ static void handle_win_destroy(ipc_msg_t *msg)
     g_win_count--;
 }
 
-/* Close button: destroy by window index (compositor-side force close) */
 static void handle_win_destroy_by_idx(int idx)
 {
     if (idx < 0 || idx >= MAX_WINDOWS) return;
@@ -652,8 +595,6 @@ static void handle_win_move(ipc_msg_t *msg)
     w->dirty = 1;
 }
 
-/*  mouse event routing  */
-
 static void route_mouse(int32_t mx, int32_t my, int32_t btn,
                         int32_t prev_btn)
 {
@@ -661,7 +602,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
     int left_up      = !(btn & 1) && (prev_btn & 1);   /* left just released */
     int left_held    = (btn & 1);
 
-    /*  Dragging: mouse button still held and we started a drag  */
     if (left_held && g_drag_win >= 0) {
         window_t *dw = &g_windows[g_drag_win];
         if (dw->valid) {
@@ -678,13 +618,11 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
         return;
     }
 
-    /*  Release drag  */
     if (left_up && g_drag_win >= 0) {
         g_drag_win = -1;
         return;
     }
 
-    /*  Dock click  */
     if (left_down) {
         int ditem = dock_hit(mx, my);
         if (ditem >= 0) {
@@ -694,7 +632,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
         }
     }
 
-    /*  Find which window the mouse is over  */
     int hit = -1;
     for (int i = MAX_WINDOWS - 1; i >= 0; i--) {
         if (!g_windows[i].valid) continue;
@@ -708,14 +645,12 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
 
     if (hit < 0) return;
 
-    /*  Left button pressed  */
     if (left_down) {
         g_focused = hit;
         window_t *hw = &g_windows[hit];
         int tby = hw->y - TITLEBAR_H;   /* top of title bar */
         int btn_y = tby + TITLEBAR_H / 2;
 
-        /*  Close button (red circle at wx+14, btn_y)  */
         int dx_close = mx - (hw->x + 14);
         int dy_close = my - btn_y;
         if (dx_close*dx_close + dy_close*dy_close <= 25) {
@@ -729,7 +664,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
             return;
         }
 
-        /*  Title bar drag area  */
         if (my >= tby && my < hw->y) {
             g_drag_win   = hit;
             g_drag_off_x = mx - hw->x;
@@ -737,7 +671,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
             return;
         }
 
-        /*  Client area click → forward to app  */
         ipc_msg_t ev;
         ev.type = IPC_MSG_MOUSE_BTN;
         ev.len  = sizeof(mouse_btn_msg_t);
@@ -750,7 +683,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
         return;
     }
 
-    /*  Left button released in client area  */
     if (left_up) {
         if (g_focused < 0) return;
         window_t *fw = &g_windows[g_focused];
@@ -764,8 +696,6 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
         ipc_send(fw->owner_pid, &ev);
     }
 }
-
-/*  keyboard event routing  */
 
 static void route_key(char c)
 {
@@ -805,13 +735,10 @@ static void route_key(char c)
     ipc_send(fw->owner_pid, &ev);
 }
 
-/*  main loop  */
-
 void main(void)
 {
     _println("[COMP] Exploidus Compositor starting...");
 
-    /* Write our PID to /tmp/compositor.pid so apps can find us */
     {
         int64_t my_pid = getpid();
         /* Convert PID to decimal string */
@@ -824,13 +751,12 @@ void main(void)
             char t = pidbuf[a]; pidbuf[a] = pidbuf[b]; pidbuf[b] = t;
         }
         pidbuf[pi++] = '\n'; pidbuf[pi] = 0;
-        /* Write to /tmp/compositor.pid */
+
         int pfd = open("/tmp/compositor.pid", O_WRONLY | O_CREAT);
         if (pfd >= 0) { write(pfd, pidbuf, (size_t)pi); close(pfd); }
         _puts("[COMP] PID="); _print_uint((uint64_t)my_pid); _putc('\n');
     }
 
-    /* Get framebuffer info */
     if (fb_info(&g_screen_w, &g_screen_h, &g_fb_active) < 0 || !g_fb_active) {
         _println("[COMP] ERROR: no framebuffer — exiting");
         exit(1);
@@ -838,14 +764,8 @@ void main(void)
     _puts("[COMP] Screen "); _print_uint(g_screen_w);
     _puts("x"); _print_uint(g_screen_h); _println("");
 
-    /* Tell the kernel the compositor now owns the screen: this stops
-     * the kernel's PS/2 IRQ handler from drawing its own cursor
-     * directly onto the front buffer, which used to race with our
-     * composite_frame()+fb_flip() cycle and make the screen appear to
-     * jump/flicker every time the mouse moved. */
     fb_console_set(0);
 
-    /* Clear window table */
     _memset(g_windows, 0, sizeof(g_windows));
 
     _println("[COMP] Compositor ready. Entering event loop.");
@@ -863,14 +783,7 @@ void main(void)
     spawn("/bin/terminal");
 
     int32_t prev_mx = 0, prev_my = 0, prev_btn = 0;
-    /* Last real wall-clock tick (from uptime(), driven by the 100Hz
-     * PIT) a frame was actually painted. Gating on real elapsed time
-     * instead of counting loop iterations means the frame rate stays
-     * consistent regardless of how much other work (IPC drain,
-     * keyboard polling, yields) happened in a given pass through the
-     * loop — this is the "software VSync": there's no real vertical
-     * blank signal from the virtual framebuffer to sync to, so we pace
-     * against the timer tick instead of flipping as fast as possible. */
+
     uint64_t last_frame_tick = 0;
     uint8_t  needs_full_redraw = 1;  /* full scene repaint needed */
     uint8_t  needs_cursor_update = 0; /* just move cursor, no scene rebuild */
@@ -883,7 +796,7 @@ void main(void)
     int32_t drawn_cx = 0, drawn_cy = 0;
 
     for (;;) {
-        /*  1. Drain IPC inbox (non-blocking)  */
+
         ipc_msg_t msg;
         int got_msg = 0;
         while (ipc_recv_nb(&msg) == 0) {
@@ -917,7 +830,6 @@ void main(void)
             }
         }
 
-        /*  2. Poll mouse  */
         int32_t mx, my, btn;
         mouse_pos(&mx, &my, &btn);
         if (mx != prev_mx || my != prev_my) {
@@ -937,14 +849,12 @@ void main(void)
             needs_full_redraw = 1;  /* click may change focus/window state */
         }
 
-        /*  2b. Poll keyboard (non-blocking)  */
         char kc;
         while (kbd_read_nb(&kc) == 1) {
             route_key(kc);
             got_msg = 1;
         }
 
-        /*  3. Redraw — paced to real elapsed time, not loop iterations  */
         uint64_t now = uptime();
         int frame_due = (now - last_frame_tick) >= FRAME_TICKS;
 
@@ -971,20 +881,7 @@ void main(void)
         } else if (g_dirty_win >= 0 && g_dirty_win == g_focused &&
                    g_windows[g_dirty_win].valid &&
                    !needs_cursor_update && frame_due) {
-            /*
-             * Fast path: the only thing that changed is the topmost
-             * (focused) window's own content -- typing into a
-             * terminal is the classic case. Nothing else on screen
-             * needs touching: no other window overlaps it (it's on
-             * top), and the wallpaper/dock/menubar under it are
-             * already correct from the last full frame. Re-blit just
-             * this one window (already a single fb_blit syscall, see
-             * blit_window()) and flip just its screen rect, instead
-             * of composite_frame()'s full scene rebuild (wallpaper
-             * gradient + every window's shadow/chrome) followed by a
-             * whole-screen fb_flip(). This is what turned "visibly
-             * laggy" typing into something that keeps up.
-             */
+
             window_t *w = &g_windows[g_dirty_win];
             blit_window(w);
             draw_fade_veil(w);
@@ -1012,18 +909,7 @@ void main(void)
             last_frame_tick = now;
 
         } else if (needs_cursor_update && frame_due) {
-            /*
-             * Cursor-only update. This used to unconditionally call
-             * composite_frame_light() (redraws every window + dock)
-             * and fb_flip() (whole-screen copy) on every single
-             * mouse-move event, regardless of whether the mouse was
-             * anywhere near a window -- most mouse movement crosses
-             * empty desktop, where none of that is needed at all.
-             * Only actually redraw windows/dock if the cursor's old
-             * or new position overlaps one; otherwise this is just
-             * "erase old cursor glyph, draw new one, flip that tiny
-             * rect" with no window work and no full-screen flip.
-             */
+
             int touches_window = 0;
             for (int i = 0; i < MAX_WINDOWS && !touches_window; i++) {
                 if (!g_windows[i].valid) continue;
@@ -1073,13 +959,6 @@ void main(void)
             last_frame_tick = now;
         }
 
-        /*  4. Idle policy: only give up our timeslice when there is
-         *  truly nothing to do. Yielding even while a redraw is
-         *  pending (as a previous version of this did) hands the CPU
-         *  to other runnable processes before we even get to check
-         *  frame_due, which starves our own mouse-poll loop whenever
-         *  anything else is runnable — that's what caused the
-         *  stutter/"stopping" feel. */
         if (!got_msg && !needs_full_redraw && !needs_cursor_update &&
             g_dirty_win < 0 && !any_window_fading()) yield();
     }

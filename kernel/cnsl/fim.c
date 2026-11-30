@@ -22,7 +22,6 @@ static int k_strncmp(const char *a, const char *b, uint64_t n)
  * non-watched paths.
  */
 
-/*  Watched path table  */
 typedef struct {
     const char *path;        /* exact path or prefix if ends with / */
     bool        is_prefix;   /* true = watch everything under this dir */
@@ -53,7 +52,6 @@ static const fim_watch_t g_watched[] = {
 
 #define FIM_WATCH_COUNT (sizeof(g_watched) / sizeof(g_watched[0]))
 
-/*  Init  */
 void fim_init(void)
 {
     serial_print("[FIM ] File Integrity Monitor initialized\n");
@@ -67,7 +65,6 @@ void fim_init(void)
     serial_print(" critical paths\n");
 }
 
-/*  Match helper  */
 static const fim_watch_t *fim_match(const char *path)
 {
     if (!path) return NULL;
@@ -89,7 +86,6 @@ static const fim_watch_t *fim_match(const char *path)
     return NULL;
 }
 
-/*  Alert helper  */
 static void fim_alert(const fim_watch_t *w, const char *path, uint8_t event)
 {
     const char *ev_str = (event == FIM_EVENT_WRITE)  ? "WRITE"  :
@@ -111,8 +107,6 @@ static void fim_alert(const fim_watch_t *w, const char *path, uint8_t event)
          * For now, we log to serial and let the audit subsystem handle it. */
     }
 }
-
-/*  Public hooks  */
 
 bool fim_on_write(const char *path)
 {

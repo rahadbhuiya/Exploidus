@@ -23,7 +23,6 @@ typedef struct {
     const char *reason;
 } fim_alert_t;
 
-/* Initialize FIM — registers watched paths */
 void fim_init(void);
 
 /* Called by VFS on every write — returns true if path is critical */

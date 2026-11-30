@@ -2,9 +2,7 @@
 #include "../proc/process.h"
 #include "../proc/scheduler.h"
 
-
 /* Spinlock */
-
 
 void spin_init(spinlock_t *l)
 {
@@ -37,9 +35,7 @@ void spin_unlock_irqrestore(spinlock_t *l, uint64_t saved_flags)
     }
 }
 
-
 /* Mutex — blocking, process context only */
-
 
 void mutex_init(mutex_t *m)
 {
@@ -73,11 +69,6 @@ void mutex_lock(mutex_t *m)
             return;
         }
 
-        /* Already held by someone else: register as a waiter and go
-         * to sleep. sched_yield() only re-enqueues the calling process
-         * if its state is still PROC_RUNNING when called — marking it
-         * BLOCKED first means it will NOT be scheduled again until
-         * mutex_unlock() explicitly wakes it. */
         process_t *me = g_current_proc;
         if (me && m->waiter_count < MUTEX_MAX_WAITERS) {
             m->waiters[m->waiter_count++] = me->pid;
@@ -113,9 +104,7 @@ void mutex_unlock(mutex_t *m)
     __asm__ volatile ("sti" ::: "memory");
 }
 
-
 /* Counting semaphore — blocking, process context only */
-
 
 void sem_init(semaphore_t *s, int initial_count)
 {

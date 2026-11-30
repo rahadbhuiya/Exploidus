@@ -22,7 +22,7 @@ static uint32_t g_revoke_capacity = 0;
 
 static uint8_t g_kernel_secret[32];
 
-/* 
+/*
    CPU feature check for RDRAND
  */
 static inline int has_rdrand(void)
@@ -41,7 +41,7 @@ static inline int has_rdrand(void)
     return (ecx & (1 << 30));
 }
 
-/* 
+/*
    Safe RNG (RDRAND + fallback)
  */
 static inline uint64_t rdrand64(void)
@@ -71,9 +71,6 @@ static inline uint64_t rdrand64(void)
     return val;
 }
 
-/* 
-   INIT
- */
 /*
  * Grow g_revoke_table if it's full (doubling capacity, starting at
  * REVOKE_TABLE_INITIAL_CAPACITY), up to REVOKE_TABLE_MAX_CAPACITY.
@@ -115,8 +112,6 @@ void cap_subsystem_init(void)
         memcpy(g_kernel_secret + i * 8, &r, 8);
     }
 
-    /* Reset (not just zero) so re-init after a hypothetical restart
-     * doesn't leak a previous boot's allocation. */
     if (g_revoke_table) kfree(g_revoke_table);
     g_revoke_table = NULL;
     g_revoke_count = 0;
@@ -125,9 +120,6 @@ void cap_subsystem_init(void)
     serial_print("[CAP] Kernel secret seeded (safe RNG)\n");
 }
 
-/* 
-   BLAKE3 AUTH
- */
 static uint64_t build_lower(uint64_t upper, uint32_t pid)
 {
     uint8_t buf[44];
@@ -143,9 +135,6 @@ static uint64_t build_lower(uint64_t upper, uint32_t pid)
     return result;
 }
 
-/* 
-   CREATE
- */
 cap_token_t cap_create(cap_resource_t res, uint32_t res_id,
                        uint64_t rights, uint32_t owner_pid)
 {
@@ -161,9 +150,6 @@ cap_token_t cap_create(cap_resource_t res, uint32_t res_id,
     return tok;
 }
 
-/* 
-   VALIDATE
- */
 bool cap_validate(cap_token_t token, uint32_t pid, uint64_t required_rights)
 {
     uint64_t expected;
@@ -198,9 +184,6 @@ bool cap_validate(cap_token_t token, uint32_t pid, uint64_t required_rights)
     return true;
 }
 
-/* 
-   REVOKE
- */
 bool cap_revoke(cap_token_t authority, cap_token_t target,
                 uint32_t revoker_pid)
 {
@@ -242,9 +225,6 @@ bool cap_revoke(cap_token_t authority, cap_token_t target,
     return true;
 }
 
-/* 
-   DELEGATE
- */
 cap_token_t cap_delegate(cap_token_t src, uint32_t src_pid,
                          uint32_t target_pid, uint64_t subset_rights)
 {

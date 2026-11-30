@@ -12,13 +12,6 @@
  */
 int64_t sys_fork_impl(syscall_frame_t *f);
 
-/*
- * exec — replace the current process image with a new ELF binary.
- * elf_data : pointer to ELF bytes in kernel memory
- * elf_size : size in bytes
- * Returns 0 on success (never actually returns — jumps to entry).
- * Returns -1 on failure (process image is unchanged).
- */
 int64_t sys_exec_impl(const uint8_t *elf_data, uint64_t elf_size);
 
 /*

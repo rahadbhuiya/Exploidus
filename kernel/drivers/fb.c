@@ -6,13 +6,11 @@
 #include "fb.h"
 #include "fb_console.h"
 #include "../drivers/serial.h"
-#include "../mm/pmm.h"   
-#include "../mm/kmalloc.h" 
+#include "../mm/pmm.h"
+#include "../mm/kmalloc.h"
 
 framebuffer_t g_fb = {0};
 static uint8_t *g_back_buf = NULL;
-
-/*  init  */
 
 void fb_init(uint64_t addr, uint32_t w, uint32_t h, uint32_t pitch, uint8_t bpp)
 {
@@ -31,8 +29,6 @@ void fb_init(uint64_t addr, uint32_t w, uint32_t h, uint32_t pitch, uint8_t bpp)
     serial_print("\n");
 }
 
-/*  color helpers  */
-
 uint32_t fb_rgb(uint8_t r, uint8_t g, uint8_t b)
 {
     return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
@@ -49,8 +45,6 @@ uint32_t fb_color_lighten(uint32_t color, uint8_t pct)
     b = (uint8_t)(b + ((255 - b) * pct / 100));
     return fb_rgb(r, g, b);
 }
-
-/*  pixel primitives  */
 
 void fb_put_pixel(uint32_t x, uint32_t y, uint32_t color)
 {
@@ -96,13 +90,6 @@ void fb_blend_pixel(uint32_t x, uint32_t y, uint32_t color, uint8_t alpha)
     *pixel = fb_rgb(r, g, b);
 }
 
-/*
- * fb_blend_rect -- same idea as fb_blend_pixel but for a whole rect in
- * one call, so the compositor can get a real "frosted glass" effect
- * (blended against whatever is actually underneath -- wallpaper,
- * window content, anything) without one syscall per pixel. Used for
- * the translucent dock/menubar and window fade-in/out.
- */
 void fb_blend_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                     uint32_t color, uint8_t alpha)
 {
@@ -134,8 +121,6 @@ void fb_blend_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h,
         }
     }
 }
-
-/*  fill primitives  */
 
 void fb_fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t color)
 {
@@ -174,8 +159,6 @@ void fb_draw_vline(int x, int y, int len, uint32_t color)
     for (int i = 0; i < len; i++)
         fb_put_pixel((uint32_t)x, (uint32_t)(y + i), color);
 }
-
-/*  rounded rectangle  */
 
 /*
  * Filled rounded rectangle.
@@ -251,8 +234,6 @@ void fb_draw_rounded_rect(int x, int y, int w, int h, int r, uint32_t color)
     }
 }
 
-/*  circle  */
-
 void fb_fill_circle(int cx, int cy, int r, uint32_t color)
 {
     for (int dy = -r; dy <= r; dy++)
@@ -277,8 +258,6 @@ void fb_draw_circle(int cx, int cy, int r, uint32_t color)
         x++;
     }
 }
-
-/*  drop shadow  */
 
 /*
  * Soft drop shadow under a rounded-rect window.
@@ -305,7 +284,7 @@ void fb_draw_shadow(int x, int y, int w, int h, int r,
                 }
             }
         }
-        /* fill inner strips with blended pixels */
+
         for (int row = y + offset + r; row < y + offset + h - r; row++) {
             for (int col = x + offset; col < x + offset + w; col++)
                 fb_blend_pixel((uint32_t)col, (uint32_t)row, shadow_color, alpha);
@@ -320,8 +299,6 @@ void fb_draw_shadow(int x, int y, int w, int h, int r,
         }
     }
 }
-
-/*  window chrome  */
 
 /*
  * Draw a complete window frame with:
@@ -340,25 +317,19 @@ int fb_draw_window(int x, int y, int w, int h,
     int radius   = 6;
     int title_h  = 28;
 
-    /* 1. shadow */
     fb_draw_shadow(x, y, w, h, radius, 0x000000, 90);
 
-    /* 2. full window body */
     fb_fill_rounded_rect(x, y, w, h, radius, bg_color);
 
-    /* 3. title bar — fill over top portion then square bottom corners */
     fb_fill_rounded_rect(x, y, w, title_h, radius, title_color);
     fb_fill_rect((uint32_t)x, (uint32_t)(y + radius),
                  (uint32_t)w, (uint32_t)(title_h - radius), title_color);
 
-    /* 4. accent stripe */
     fb_fill_rounded_rect(x + 8, y + 7, 3, 14, 1, accent);
 
-    /* 5. title text */
     extern void font_draw_str(uint32_t, uint32_t, const char *, uint32_t, uint32_t);
     font_draw_str((uint32_t)(x + 18), (uint32_t)(y + 8), title, text_color, title_color);
 
-    /* 6. traffic-light buttons */
     fb_fill_circle(x + w - 40, y + title_h / 2, 5, 0xF59E0B); /* min  - amber */
     fb_fill_circle(x + w - 26, y + title_h / 2, 5, 0x10B981); /* max  - green */
     fb_fill_circle(x + w - 12, y + title_h / 2, 5, 0xEF4444); /* close- red   */
@@ -371,8 +342,6 @@ int fb_draw_window(int x, int y, int w, int h,
 
     return y + title_h + 1; /* content area starts here */
 }
-
-/*  sidebar icon button  */
 
 /*
  * Draw a sidebar icon button at position (sidebar_x, y).
@@ -411,8 +380,6 @@ void fb_draw_sidebar_btn(int sidebar_x, int y, char icon_char,
                   label, 0x8B949E, bg_color);
 }
 
-/*  taskbar pill  */
-
 /*
  * Draw a taskbar window pill.
  * active: 1 = focused window.
@@ -446,8 +413,6 @@ int fb_draw_taskbar_pill(int x, int y, const char *label,
     return x + pill_w + 6;
 }
 
-/*  Bresenham line (kept for diagonal use)  */
-
 void fb_draw_line(int x0, int y0, int x1, int y1, uint32_t color)
 {
     int dx =  (x1 > x0 ? x1 - x0 : x0 - x1);
@@ -463,13 +428,6 @@ void fb_draw_line(int x0, int y0, int x1, int y1, uint32_t color)
         if (e2 <= dx) { err += dx; y0 += sy; }
     }
 }
-
-
-/*  Double Buffer  */
-
-
-
-
 
 int fb_back_init(void)
 {
@@ -564,8 +522,7 @@ void fb_blit(int32_t dst_x, int32_t dst_y, uint32_t w, uint32_t h,
             if (a == 0) { col++; continue; }
 
             if (a == 0xFF) {
-                /* Find how far this fully-opaque, in-bounds run goes
-                 * and copy it in one shot instead of pixel-by-pixel. */
+
                 uint32_t run_start = col;
                 while (col < w) {
                     int32_t rp = dst_x + (int32_t)col;

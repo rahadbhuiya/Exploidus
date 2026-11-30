@@ -25,8 +25,6 @@ static uint64_t g_heap_start = 0;
 static uint64_t g_heap_end   = 0;
 static spinlock_t g_heap_lock;
 
-/*  INIT  */
-
 void kmalloc_init(uint64_t heap_start, uint64_t heap_size)
 {
     spin_init(&g_heap_lock);
@@ -43,8 +41,6 @@ void kmalloc_init(uint64_t heap_start, uint64_t heap_size)
     slab_init();
 }
 
-/*  VALIDATION  */
-
 static inline int in_heap(void *p)
 {
     return ((uint64_t)p >= g_heap_start &&
@@ -58,8 +54,6 @@ static inline int valid_hdr(block_header_t *h)
            h->magic == HEAP_MAGIC &&
            h->size > 0;   /* FIX: prevents zero-size corruption loops */
 }
-
-/*  ALLOC  */
 
 void *kmalloc(uint64_t size)
 {
@@ -133,8 +127,6 @@ out:
     return ret;
 }
 
-/*  CALLOC  */
-
 void *kzalloc(uint64_t size)
 {
     void *p = kmalloc(size);
@@ -142,8 +134,6 @@ void *kzalloc(uint64_t size)
         memset(p, 0, size);
     return p;
 }
-
-/*  FREE  */
 
 void kfree(void *ptr)
 {
@@ -195,7 +185,6 @@ out:
     spin_unlock_irqrestore(&g_heap_lock, irq_flags);
 }
 
-/*  DEBUG HOOKS  */
 #ifdef DEBUG_HEAP
 void kmalloc_dump(void)
 {

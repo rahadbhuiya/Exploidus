@@ -1,13 +1,5 @@
 #pragma once
 
-/*
- * Minimal errno.h. Newlib (and most ported POSIX code) reads/writes
- * a global `errno` extensively, so this needs to exist before any
- * serious porting work. Values match the standard POSIX/Linux
- * numbering so code with hardcoded expectations (rare, but it
- * happens) still works.
- */
-
 extern int errno;
 
 #define EPERM        1

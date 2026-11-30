@@ -44,7 +44,7 @@ static void scroll_up(void)
         if (bb)
             memcpy(bb + r * row_bytes, bb + (r+1) * row_bytes, row_bytes);
     }
-    /* Clear last row */
+
     fb_fill_rect(0, (rows - 1) * FONT_H, g_fb.width, FONT_H, BG);
 }
 

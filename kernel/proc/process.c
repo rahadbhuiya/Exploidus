@@ -12,9 +12,8 @@ static process_t g_proc_table[MAX_PROCESSES];
 static uint32_t  g_next_pid = 1;
 
 process_t *g_current_proc     = NULL;
-uint64_t   g_kernel_stack_top = 0;   /* updated by scheduler on every context switch */
+uint64_t   g_kernel_stack_top = 0;
 
-/*  SAFE ENTRY POINT  */
 static void proc_idle_loop(void)
 {
     while (1) {
@@ -52,20 +51,19 @@ process_t *proc_create(proc_intent_t intent, uint32_t parent_pid)
 
     p->pid        = g_next_pid++;
     p->parent_pid = parent_pid;
-    p->state      = PROC_BLOCKED;   /* NOT ready until sys_spawn finishes setup */
+    p->state      = PROC_BLOCKED;
     p->intent     = intent;
 
-    /*
- * UID: parent_pid==0 means this is the true root of the process
- * tree (only main.c's boot-time creation of init/PID 1 does this
- * -- every syscall-driven spawn always has a real calling process
- * and passes its pid), so that one process gets UID_ROOT. Every
- */
     process_t *parent = parent_pid ? proc_get(parent_pid) : NULL;
     p->uid = parent ? parent->uid : UID_ROOT;
     p->gid = parent ? parent->gid : GID_ROOT;
+    p->is_thread      = false;
+    p->tgid           = p->pid;
+    p->thread_entry   = 0;
+    p->thread_arg     = 0;
+    p->sig_mask       = parent ? parent->sig_mask : 0;
+    p->sig_saved_mask = 0;
 
-    /*  KERNEL STACK  */
     p->kernel_stack = (uint8_t *)kmalloc(KERNEL_STACK_SIZE);
     if (!p->kernel_stack)
         return NULL;
@@ -73,30 +71,20 @@ process_t *proc_create(proc_intent_t intent, uint32_t parent_pid)
     p->kernel_stack_top =
         (uint64_t)(uintptr_t)(p->kernel_stack + KERNEL_STACK_SIZE);
 
-    /*  CR3  */
     __asm__ volatile ("mov %%cr3, %0" : "=r"(p->cr3));
 
-    /*  CONTEXT SAFE INIT  */
     memset(&p->context, 0, sizeof(cpu_context_t));
 
     /* CRITICAL: RIP must never be 0 */
     p->context.rip = (uint64_t)(uintptr_t)proc_idle_loop;
     p->context.rsp = p->kernel_stack_top;
 
-    /*  MMAP REGION  */
-    /*
-     * User stack sits at USER_STACK_TOP = 0x00007FFFFFFFE000 (elf.c).
-     * Give mmap its own VA region well below that so they never collide.
-     */
     p->mmap_top = 0x00007FF000000000ULL;
 
     p->cap_count = 0;
 
-    /* Allocate IPC inbox for this process */
     p->ipc = ipc_alloc_state();
-    /* Non-fatal if OOM — process will just have no IPC capability */
 
-    /* Allocate FPU/SSE state (FXSAVE area), reset-initialized */
     p->fpu_state = fpu_alloc_state();
     /* Non-fatal if OOM — process just can't safely use SSE yet;
      * fpu_state NULL is checked before every FXSAVE/FXRSTOR */
@@ -126,27 +114,27 @@ void proc_exit(uint32_t pid, int code)
     p->state     = PROC_ZOMBIE;
     p->exit_code = code;
 
-    /* Release IPC inbox */
     if (p->ipc) {
         ipc_free_state(p->ipc);
         p->ipc = NULL;
     }
 
-    /* Release FPU state buffer */
     if (p->fpu_state) {
         fpu_free_state(p->fpu_state);
         p->fpu_state = NULL;
     }
 
-    /* Reclaim any fds this process never closed — otherwise the
-     * global 64-slot vfs fd table leaks one slot per forgotten
-     * open(), eventually causing vfs_open() to fail system-wide
-     * (including for completely unrelated, perfectly valid files). */
     vfs_close_all_for_pid(pid);
 
     audit_record(AUDIT_PROC_EXIT, pid, (uint64_t)code, 0);
 
-    /* Immediately unblock any process waiting on this pid */
+    if (!p->is_thread && p->parent_pid != 0) {
+        process_t *parent = proc_get(p->parent_pid);
+        if (parent && parent->state != PROC_UNUSED && parent->state != PROC_ZOMBIE) {
+            parent->pending_signals |= (1u << 17);
+        }
+    }
+
     extern void sched_enqueue(process_t *);
     for (int i = 0; i < MAX_PROCESSES; i++) {
         if (g_proc_table[i].state == PROC_BLOCKED &&
@@ -158,7 +146,6 @@ void proc_exit(uint32_t pid, int code)
     }
 }
 
-/*  LINK FIX  */
 const process_t *proc_get_table(uint32_t *count_out)
 {
     if (count_out)
@@ -167,7 +154,6 @@ const process_t *proc_get_table(uint32_t *count_out)
     return g_proc_table;
 }
 
-/*  CAPABILITY STUB  */
 bool proc_add_cap(uint32_t pid, cap_token_t token,
                   uint32_t owner_pid, bool delegatable)
 {

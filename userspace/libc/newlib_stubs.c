@@ -4,31 +4,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-/*
- * userspace/libc/newlib_stubs.c
- *
- * This is the "libgloss"-style glue layer: the small set of functions
- * newlib expects the platform to provide (conventionally named with a
- * leading underscore), each implemented on top of Exploidus's own
- * native syscalls. When newlib is actually built for Exploidus, this
- * file compiles straight into that build and satisfies newlib's
- * undefined syscall-stub symbols.
- *
- * The plain (non-underscore) POSIX names are also provided since
- * they're directly useful right now, before newlib exists.
- */
-
-
 /* isatty */
 
-
-/*
- * Exploidus doesn't have a device-file abstraction yet — fds 0/1/2
- * are always the console (stdin/stdout/stderr) in this OS's process
- * model, everything else is a regular VFS file. Good enough for what
- * isatty() is actually used for (stdio deciding line- vs full-
- * buffering).
- */
 int isatty(int fd)
 {
     return (fd == 0 || fd == 1 || fd == 2) ? 1 : 0;
@@ -36,24 +13,8 @@ int isatty(int fd)
 
 int _isatty(int fd) { return isatty(fd); }
 
-
 /* kill */
 
-/*
- * kill(pid, sig) -- now backed by a real kernel syscall (SYS_KILL,
- * see sys_kill() in kernel/syscall/table.c), so it can target any
- * live process, not just the caller. The shell's `kill <pid>` command
- * (cmd_ext_kill in userspace/shell/exploish_cmds.c) can call this
- * directly now instead of being a stub.
- *
- * Delivery is asynchronous: the target only actually receives the
- * signal the next time it is about to resume in userspace (at most
- * one timer tick away, see deliver_pending_signal() in
- * kernel/arch/x86_64/idt.c), including when a process signals itself.
- * Code that wants an immediate, synchronous self-signal (the classic
- * raise()/abort() use case) still gets that in practice since exit()
- * from the caller's own handler, once it runs, terminates right away.
- */
 int kill(int pid, int sig)
 {
     if (kill_raw(pid, sig) != 0) {
@@ -65,24 +26,7 @@ int kill(int pid, int sig)
 
 int _kill(int pid, int sig) { return kill(pid, sig); }
 
-
 /* sbrk */
-
-
-/*
- * Exploidus's own malloc() already uses mmap() directly and doesn't
- * need sbrk at all — this exists purely so a ported libc (newlib's
- * default malloc, or any other code that assumes classic sbrk
- * semantics) has something that behaves correctly.
- *
- * Real sbrk grows one single contiguous, ever-upward heap region.
- * mmap() here allocates fresh regions on each call and (per its
- * kernel implementation) happens to place them adjacently, but
- * growing DOWNWARD — the opposite direction most mallocs assume. So
- * instead of calling mmap() per-increment, reserve one region ONCE,
- * upfront, and hand out increments from within it via a simple bump
- * pointer. This exactly matches what real sbrk callers expect.
- */
 
 #define SBRK_ARENA_SIZE (4u * 1024u * 1024u) /* 4 MiB — tune as needed */
 
@@ -122,7 +66,6 @@ void *sbrk(intptr_t incr)
 }
 
 void *_sbrk(intptr_t incr) { return sbrk(incr); }
-
 
 /* Thin renames for the rest of newlib's expected stub names —      */
 /* Exploidus's own libc already implements the real logic for all   */

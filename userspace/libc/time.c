@@ -104,9 +104,7 @@ clock_t clock(void)
     return (clock_t)uptime();
 }
 
-
 /* strftime — common specifiers only, see time.h for exact list     */
-
 
 static const char *const g_month_full[] = {
     "January","February","March","April","May","June",
@@ -159,12 +157,12 @@ size_t strftime(char *s, size_t maxsize, const char *fmt, const struct tm *tm)
             case 'a': PUT_STR(g_day_abbr[tm->tm_wday % 7]); break;
             case 'B': PUT_STR(g_month_full[tm->tm_mon % 12]); break;
             case 'b': PUT_STR(g_month_abbr[tm->tm_mon % 12]); break;
-            case 'x': /* MM/DD/YY */
+            case 'x':
                 PUT_NUM("%02d", tm->tm_mon + 1); PUT_STR("/");
                 PUT_NUM("%02d", tm->tm_mday); PUT_STR("/");
                 PUT_NUM("%02d", (tm->tm_year + 1900) % 100);
                 break;
-            case 'X': /* HH:MM:SS */
+            case 'X':
                 PUT_NUM("%02d", tm->tm_hour); PUT_STR(":");
                 PUT_NUM("%02d", tm->tm_min);  PUT_STR(":");
                 PUT_NUM("%02d", tm->tm_sec);

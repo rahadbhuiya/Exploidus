@@ -2,6 +2,7 @@
 #include "../proc/process.h"
 #include "../proc/scheduler.h"
 #include "../proc/fork_exec.h"
+#include "../proc/thread.h"
 #include "../cap/broker.h"
 #include "../cap/capability.h"
 #include "../audit/audit.h"
@@ -32,6 +33,16 @@ extern uint64_t g_ticks;
 #define MMAP_PAGE_SIZE  4096UL
 #define MMAP_MAX_BYTES  (256UL * 1024 * 1024)
 
+#define PROT_NONE       0x0
+#define PROT_READ       0x1
+#define PROT_WRITE      0x2
+#define PROT_EXEC       0x4
+
+#define MAP_SHARED      0x01
+#define MAP_PRIVATE     0x02
+#define MAP_FIXED       0x10
+#define MAP_ANONYMOUS   0x20
+
 typedef struct __attribute__((packed)) {
     uint64_t timestamp;
     uint32_t pid;
@@ -55,7 +66,6 @@ static int sys_getrandom_has_rdrand(void)
     return (ecx & (1 << 30)) != 0;
 }
 
-
 static uint64_t sys_getrandom_rdrand64(void)
 {
     uint64_t val = 0;
@@ -74,8 +84,6 @@ static uint64_t sys_getrandom_rdrand64(void)
     return val;
 }
 
-
-
 int64_t sys_exit(syscall_frame_t *f)
 {
     int code = (int)(int64_t)f->rdi;
@@ -86,9 +94,7 @@ int64_t sys_exit(syscall_frame_t *f)
     return 0;
 }
 
-
 int64_t sys_fork(syscall_frame_t *f)   { return sys_fork_impl(f); }
-
 
 int64_t sys_exec(syscall_frame_t *f)
 {
@@ -96,13 +102,10 @@ int64_t sys_exec(syscall_frame_t *f)
     return sys_exec_impl((const uint8_t *)(uintptr_t)f->rdi, f->rsi);
 }
 
-
 int64_t sys_waitpid(syscall_frame_t *f)
 {
     return sys_waitpid_impl((uint32_t)f->rdi);
 }
-
-
 
 int64_t sys_execv(syscall_frame_t *f)
 {
@@ -161,14 +164,6 @@ int64_t sys_execv(syscall_frame_t *f)
     return (int64_t)child->pid;
 }
 
-
-
-/*
- * sys_execve -- real execve(path, argv, envp): replaces the CALLING
- * process in place (see sys_execve_impl() in kernel/proc/fork_exec.c),
- * unlike sys_execv() above, which spawns a separate child process.
- * All user memory (path string, argv array + its strings, envp array
- */
 int64_t sys_execve(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, 1)) return -1;
@@ -195,8 +190,7 @@ int64_t sys_execve(syscall_frame_t *f)
         }
     }
     kargv[argc] = (const char *)0;
-    /* Fall back to argv = [path] when the caller passed none, same
-     * convention as sys_execv() and elf_load()'s own default. */
+
     if (argc == 0) { kargv[0] = kpath; kargv[1] = (const char *)0; }
 
     static char        envp_store[4096];
@@ -218,8 +212,6 @@ int64_t sys_execve(syscall_frame_t *f)
 
     return sys_execve_impl(kpath, kargv, envc ? kenvp : (const char **)0);
 }
-
-
 
 int64_t sys_spawn(syscall_frame_t *f)
 {
@@ -283,12 +275,9 @@ int64_t sys_spawn(syscall_frame_t *f)
     return (int64_t)child->pid;
 }
 
-
 int64_t sys_getpid(syscall_frame_t *f) { (void)f; return g_current_proc ? (int64_t)g_current_proc->pid : -1; }
 
-
 int64_t sys_yield(syscall_frame_t *f)  { (void)f; sched_yield(); return 0; }
-
 
 int64_t sys_sleep(syscall_frame_t *f)
 {
@@ -302,8 +291,6 @@ int64_t sys_sleep(syscall_frame_t *f)
     }
     return 0;
 }
-
-
 
 int64_t sys_getprocs(syscall_frame_t *f)
 {
@@ -329,76 +316,72 @@ int64_t sys_getprocs(syscall_frame_t *f)
     return (int64_t)written;
 }
 
-
-
-/*
- * sys_kill(pid, sig) -- send a signal to another (or the same)
- * process. This is a single-user system: any process may signal any
- * other live process, there is no owner/uid check here (a
- * multi-user build would check the caller's identity against the
- */
 int64_t sys_kill(syscall_frame_t *f)
 {
     int pid = (int)(int64_t)f->rdi;
     int sig = (int)(int64_t)f->rsi;
 
-    if (sig <= 0 || sig >= 16) return -1;
+    if (sig <= 0 || sig >= EXPLOIDUS_NSIG) return -1;
 
     process_t *target = proc_get((uint32_t)pid);
-    if (!target || target->state == PROC_ZOMBIE) return -1; /* no such process */
+    if (!target || target->state == PROC_ZOMBIE) return -1;
 
     target->pending_signals |= (1u << sig);
     return 0;
 }
 
-
-
-/*
- * sys_sigaction(signum, handler_addr) — registers a userspace signal
- * handler with the kernel, so idt.c's exception handler can redirect
- * execution to it on a crash instead of unconditionally killing the
- * process (see kernel/arch/x86_64/idt.c for the delivery side). A
- */
 int64_t sys_sigaction(syscall_frame_t *f)
 {
     int      signum  = (int)f->rdi;
     uint64_t handler = f->rsi;
     if (!g_current_proc) return -1;
-    if (signum < 0 || signum >= 16) return -1;
+    if (signum <= 0 || signum >= EXPLOIDUS_NSIG) return -1;
+    if (signum == 9 || signum == 19) return -1;
+    if (handler > 1 && !uptr_ok(handler, 1)) return -1;
     g_current_proc->sig_handlers[signum] = handler;
     return 0;
 }
 
+int64_t sys_sigprocmask(syscall_frame_t *f)
+{
+    int      how    = (int)(int64_t)f->rdi;
+    uint32_t newset = (uint32_t)f->rsi;
+    uint64_t oldptr = f->rdx;
+    if (!g_current_proc) return -1;
 
+    if (oldptr) {
+        if (!uptr_ok(oldptr, sizeof(uint32_t))) return -1;
+        *(uint32_t *)(uintptr_t)oldptr = g_current_proc->sig_mask;
+    }
 
-/*
- * sys_sigreturn() -- called by a userspace signal handler when it is
- * done and wants to resume the code the fault interrupted, instead of
- * calling exit(). Restores the full register state (including
- * rip/rsp/rflags) idt.c saved at fault time and jumps straight back
- */
+    newset &= ~((1u << 9) | (1u << 19));
+    if (how == 0) {
+        g_current_proc->sig_mask |= newset;
+    } else if (how == 1) {
+        g_current_proc->sig_mask &= ~newset;
+    } else if (how == 2) {
+        g_current_proc->sig_mask = newset;
+    } else {
+        return -1;
+    }
+    return 0;
+}
+
 int64_t sys_sigreturn(syscall_frame_t *f)
 {
     (void)f;
     if (!g_current_proc || !g_current_proc->sig_in_progress) {
-        return -1; /* not inside a handler, nothing to resume */
+        return -1;
     }
 
     interrupt_frame_t restored = g_current_proc->sig_saved_frame;
+    g_current_proc->sig_mask        = g_current_proc->sig_saved_mask;
     g_current_proc->sig_in_progress = false;
 
     sigreturn_restore(&restored);
     __builtin_unreachable();
 }
 
-
-
-/*
- * sys_set_tls(base) — sets the calling process's thread-local-storage
- * base (x86-64 FS_BASE). Native Exploidus syscall, not a Linux
- * arch_prctl clone — deliberately simpler (always sets FS_BASE, no
- * flag argument) since Exploidus doesn't need GS_BASE or the
- */
 int64_t sys_set_tls(syscall_frame_t *f)
 {
     uint64_t base = f->rdi;
@@ -410,9 +393,6 @@ int64_t sys_set_tls(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/* sys_futex_wait(addr, expected) */
 int64_t sys_futex_wait(syscall_frame_t *f)
 {
     uint64_t addr     = f->rdi;
@@ -422,9 +402,6 @@ int64_t sys_futex_wait(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/* sys_futex_wake(addr, count) */
 int64_t sys_futex_wake(syscall_frame_t *f)
 {
     uint64_t addr  = f->rdi;
@@ -434,27 +411,17 @@ int64_t sys_futex_wake(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/*
- * sys_setuid(new_uid) -- voluntary, one-way privilege drop. Only
- * callable by a process currently at UID_ROOT, and only to switch to
- * a non-root uid; a process that has already dropped can never call
- * this again (whether to go back to root or to another non-root
- */
 int64_t sys_setuid(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
-    if (g_current_proc->uid != UID_ROOT) return -1; /* already dropped */
+    if (g_current_proc->uid != UID_ROOT) return -1;
 
     uint32_t new_uid = (uint32_t)f->rdi;
-    if (new_uid == UID_ROOT) return -1; /* this call only ever lowers */
+    if (new_uid == UID_ROOT) return -1;
 
     g_current_proc->uid = new_uid;
     return 0;
 }
-
-
 
 int64_t sys_getuid(syscall_frame_t *f)
 {
@@ -462,14 +429,6 @@ int64_t sys_getuid(syscall_frame_t *f)
     return g_current_proc ? (int64_t)g_current_proc->uid : (int64_t)UID_ROOT;
 }
 
-
-
-/*
- * sys_setgid(new_gid) -- voluntary group assignment, mirroring
- * sys_setuid()'s rule exactly: only callable while the caller is
- * still at UID_ROOT (checked via uid, not gid -- so the correct
- * privilege-drop order is setgid() then setuid(), same order real
- */
 int64_t sys_setgid(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
@@ -478,22 +437,12 @@ int64_t sys_setgid(syscall_frame_t *f)
     return 0;
 }
 
-
-
 int64_t sys_getgid(syscall_frame_t *f)
 {
     (void)f;
     return g_current_proc ? (int64_t)g_current_proc->gid : (int64_t)GID_ROOT;
 }
 
-
-
-/*
- * sys_meminfo -- fills a meminfo_t (kernel/mm/pmm.h) at rdi with real
- * physical-memory numbers. Backs the shell's `free` command, which
- * used to print a hardcoded "262144 / -- / --" placeholder
- * (cmd_ext_free() in userspace/shell/exploish_cmds.c) with no real
- */
 int64_t sys_meminfo(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, sizeof(meminfo_t))) return -1;
@@ -502,9 +451,7 @@ int64_t sys_meminfo(syscall_frame_t *f)
     uint64_t free_pages  = pmm_free_pages(ZONE_GREEN)
                           + pmm_free_pages(ZONE_YELLOW)
                           + pmm_free_pages(ZONE_RED);
-    /* Guard against free > total (shouldn't happen, but this feeds a
-     * subtraction below and used_kb wrapping to a huge number would
-     * be a worse, more confusing failure mode than just clamping). */
+
     if (free_pages > total_pages) free_pages = total_pages;
 
     meminfo_t out;
@@ -512,15 +459,9 @@ int64_t sys_meminfo(syscall_frame_t *f)
     out.free_kb  = (free_pages  * PAGE_SIZE) / 1024;
     out.used_kb  = out.total_kb - out.free_kb;
 
-    /* Build the whole struct locally, then copy out in one shot --
-     * same reasoning as sys_execve()'s user-copy-then-switch pattern
-     * elsewhere in this file: never write partially-computed state
-     * straight into user memory. */
     *(meminfo_t *)(uintptr_t)f->rdi = out;
     return 0;
 }
-
-
 
 int64_t sys_getrandom(syscall_frame_t *f)
 {
@@ -541,35 +482,151 @@ int64_t sys_getrandom(syscall_frame_t *f)
     return 0;
 }
 
-
-
 int64_t sys_mmap(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
-    uint64_t len = f->rsi;
-    if (!len || len > MMAP_MAX_BYTES) return -1;
-    len = (len + MMAP_PAGE_SIZE - 1) & ~(MMAP_PAGE_SIZE - 1);
+
+    uint64_t addr    = f->rdi;
+    uint64_t req_len = f->rsi;
+    uint32_t prot    = (uint32_t)f->rdx;
+    uint32_t flags   = (uint32_t)f->r10;
+    int      fd      = (int)(int64_t)f->r8;
+    uint64_t offset  = f->r9;
+
+    if (!req_len || req_len > MMAP_MAX_BYTES) return -1;
+
+    if (flags == 0 && prot == 0 && fd == 0) {
+        flags = MAP_PRIVATE | MAP_ANONYMOUS;
+        prot  = PROT_READ | PROT_WRITE;
+    }
+
+    bool is_anon = (flags & MAP_ANONYMOUS) != 0 || fd < 0;
+    if (!is_anon) {
+        if (offset & (MMAP_PAGE_SIZE - 1)) return -1;
+        vfs_stat_t st;
+        if (vfs_fstat(fd, &st) < 0) return -1;
+    }
+
+    uint64_t len   = (req_len + MMAP_PAGE_SIZE - 1) & ~(MMAP_PAGE_SIZE - 1);
     uint64_t pages = len / MMAP_PAGE_SIZE;
-    uint64_t virt_top = g_current_proc->mmap_top;
-    uint64_t virt     = virt_top - len;
-    if (virt >= virt_top) return -1;
-    if (virt < 0x1000)   return -1;
-    for (uint64_t pg = 0; pg < pages; pg++) {
-        uint64_t phys = pmm_alloc(ZONE_RED);
-        if (!phys) return -1;
-        if (!vmm_map_into(g_current_proc->cr3, phys,
-                          virt + pg * MMAP_PAGE_SIZE,
-                          VMM_WRITE | VMM_USER | VMM_NX)) {
-            serial_print("[MMAP] vmm_map_into failed at pg="); serial_printhex(pg); serial_print("\n");
-            pmm_free(phys);
+    uint64_t virt  = 0;
+
+    if (flags & MAP_FIXED) {
+        if (!addr || (addr & (MMAP_PAGE_SIZE - 1)) || !uptr_ok(addr, len)) {
+            return -1;
+        }
+        virt = addr;
+        for (uint64_t pg = 0; pg < pages; pg++) {
+            uint64_t page_va = virt + pg * MMAP_PAGE_SIZE;
+            uint64_t old_pa  = vmm_get_phys_into(g_current_proc->cr3, page_va);
+            if (old_pa) {
+                vmm_unmap_into(g_current_proc->cr3, page_va);
+                pmm_free(old_pa);
+            }
+        }
+    } else {
+        uint64_t virt_top = g_current_proc->mmap_top;
+        virt = virt_top - len;
+        if (virt >= virt_top || virt < 0x1000) return -1;
+        g_current_proc->mmap_top = virt;
+    }
+
+    uint64_t vmm_flags = VMM_USER;
+    if (prot & PROT_WRITE)   vmm_flags |= VMM_WRITE;
+    if (!(prot & PROT_EXEC)) vmm_flags |= VMM_NX;
+
+    int64_t saved_off = -1;
+    if (!is_anon) {
+        saved_off = vfs_lseek(fd, 0, 1);
+        if (vfs_lseek(fd, (int64_t)offset, 0) < 0) {
+            if (!(flags & MAP_FIXED)) g_current_proc->mmap_top += len;
             return -1;
         }
     }
-    g_current_proc->mmap_top = virt;
+
+    uint64_t remaining = is_anon ? 0 : req_len;
+    for (uint64_t pg = 0; pg < pages; pg++) {
+        uint64_t phys = pmm_alloc(ZONE_RED);
+        if (!phys) {
+            for (uint64_t r = 0; r < pg; r++) {
+                uint64_t va = virt + r * MMAP_PAGE_SIZE;
+                uint64_t pa = vmm_get_phys_into(g_current_proc->cr3, va);
+                vmm_unmap_into(g_current_proc->cr3, va);
+                if (pa) pmm_free(pa);
+            }
+            if (!is_anon && saved_off >= 0) vfs_lseek(fd, saved_off, 0);
+            if (!(flags & MAP_FIXED)) g_current_proc->mmap_top += len;
+            return -1;
+        }
+        memset((void *)(uintptr_t)phys, 0, MMAP_PAGE_SIZE);
+
+        if (!is_anon && remaining > 0) {
+            uint64_t to_read = remaining < MMAP_PAGE_SIZE ? remaining : MMAP_PAGE_SIZE;
+            int64_t got = vfs_read(fd, (void *)(uintptr_t)phys, to_read);
+            if (got > 0) {
+                remaining -= (uint64_t)got;
+            } else {
+                remaining = 0;
+            }
+        }
+
+        if (!vmm_map_into(g_current_proc->cr3, phys, virt + pg * MMAP_PAGE_SIZE, vmm_flags)) {
+            serial_print("[MMAP] vmm_map_into failed at pg=");
+            serial_printhex(pg);
+            serial_print("\n");
+            pmm_free(phys);
+            for (uint64_t r = 0; r < pg; r++) {
+                uint64_t va = virt + r * MMAP_PAGE_SIZE;
+                uint64_t pa = vmm_get_phys_into(g_current_proc->cr3, va);
+                vmm_unmap_into(g_current_proc->cr3, va);
+                if (pa) pmm_free(pa);
+            }
+            if (!is_anon && saved_off >= 0) vfs_lseek(fd, saved_off, 0);
+            if (!(flags & MAP_FIXED)) g_current_proc->mmap_top += len;
+            return -1;
+        }
+    }
+
+    if (!is_anon && saved_off >= 0) {
+        vfs_lseek(fd, saved_off, 0);
+    }
+
     return (int64_t)virt;
 }
 
+int64_t sys_thread_create(syscall_frame_t *f)
+{
+    return (int64_t)thread_create_user(f->rdi, f->rsi, f->rdx, f->r10);
+}
 
+int64_t sys_thread_exit(syscall_frame_t *f)
+{
+    int code = (int)(int64_t)f->rdi;
+    if (g_current_proc) proc_exit(g_current_proc->pid, code);
+    sched_yield();
+    __asm__ volatile("cli");
+    for (;;) __asm__ volatile("hlt");
+    return 0;
+}
+
+int64_t sys_thread_join(syscall_frame_t *f)
+{
+    uint32_t tid = (uint32_t)f->rdi;
+    int status = 0;
+    int64_t rc = thread_join(tid, &status);
+    if (rc < 0) return -1;
+    if (f->rsi) {
+        if (!uptr_ok(f->rsi, sizeof(int))) return -1;
+        *(int *)(uintptr_t)f->rsi = status;
+    }
+    return rc;
+}
+
+int64_t sys_gettid(syscall_frame_t *f)
+{
+    (void)f;
+    return g_current_proc ? (int64_t)g_current_proc->pid : -1;
+}
 
 int64_t sys_munmap(syscall_frame_t *f)
 {
@@ -589,8 +646,6 @@ int64_t sys_munmap(syscall_frame_t *f)
     return 0;
 }
 
-
-
 int64_t sys_ipc_send(syscall_frame_t *f)
 {
     uint32_t dst_pid = (uint32_t)f->rdi;
@@ -604,8 +659,6 @@ int64_t sys_ipc_send(syscall_frame_t *f)
     return (int64_t)ipc_send(dst_pid, &kmsg);
 }
 
-
-
 int64_t sys_ipc_recv(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, sizeof(ipc_msg_t))) return -1;
@@ -615,8 +668,6 @@ int64_t sys_ipc_recv(syscall_frame_t *f)
     if (r == 0) *out = kmsg;
     return (int64_t)r;
 }
-
-
 
 int64_t sys_ipc_recv_nb(syscall_frame_t *f)
 {
@@ -628,8 +679,6 @@ int64_t sys_ipc_recv_nb(syscall_frame_t *f)
     return (int64_t)r;
 }
 
-
-
 int64_t sys_shm_create(syscall_frame_t *f)
 {
     if (!f->rdi) return 0;
@@ -637,15 +686,11 @@ int64_t sys_shm_create(syscall_frame_t *f)
     return (int64_t)shm_create(pid, f->rdi);
 }
 
-
-
 int64_t sys_shm_map(syscall_frame_t *f)
 {
     uint32_t pid = g_current_proc ? g_current_proc->pid : 0;
     return (int64_t)shm_map((uint32_t)f->rdi, pid);
 }
-
-
 
 int64_t sys_shm_unmap(syscall_frame_t *f)
 {
@@ -655,15 +700,11 @@ int64_t sys_shm_unmap(syscall_frame_t *f)
     return 0;
 }
 
-
-
 int64_t sys_shm_destroy(syscall_frame_t *f)
 {
     uint32_t pid = g_current_proc ? g_current_proc->pid : 0;
     return (int64_t)shm_destroy((uint32_t)f->rdi, pid);
 }
-
-
 
 int64_t sys_cap_create_h(syscall_frame_t *f)
 {
@@ -678,8 +719,6 @@ int64_t sys_cap_create_h(syscall_frame_t *f)
     return (int64_t)tok.upper;
 }
 
-
-
 int64_t sys_cap_delegate_h(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
@@ -690,8 +729,6 @@ int64_t sys_cap_delegate_h(syscall_frame_t *f)
     return (int64_t)d.upper;
 }
 
-
-
 int64_t sys_cap_revoke_h(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
@@ -699,8 +736,6 @@ int64_t sys_cap_revoke_h(syscall_frame_t *f)
     cap_token_t target    = { f->rdx, f->r10 };
     return cap_revoke(authority, target, g_current_proc->pid) ? 0 : -1;
 }
-
-
 
 int64_t sys_set_intent(syscall_frame_t *f)
 {
@@ -716,8 +751,6 @@ int64_t sys_set_intent(syscall_frame_t *f)
     return 0;
 }
 
-
-
 int64_t sys_audit_read_h(syscall_frame_t *f)
 {
     if (!g_current_proc) return -1;
@@ -725,8 +758,6 @@ int64_t sys_audit_read_h(syscall_frame_t *f)
     if (!broker_check(g_current_proc->pid, tok, CAP_RIGHT_AUDIT)) return -1;
     return (int64_t)audit_total();
 }
-
-
 
 int64_t sys_audit_dump(syscall_frame_t *f)
 {
@@ -753,7 +784,6 @@ int64_t sys_audit_dump(syscall_frame_t *f)
     return (int64_t)copy;
 }
 
-
 int64_t sys_poweroff(syscall_frame_t *f)
 {
     (void)f; serial_print("[SYS] Shutting down...\n");
@@ -763,7 +793,6 @@ int64_t sys_poweroff(syscall_frame_t *f)
     for(;;) { __asm__ volatile ("cli; hlt"); }
     return 0;
 }
-
 
 int64_t sys_reboot(syscall_frame_t *f)
 {
@@ -777,22 +806,12 @@ int64_t sys_reboot(syscall_frame_t *f)
     return 0;
 }
 
-
 int64_t sys_uptime(syscall_frame_t *f)
 { (void)f; return (int64_t)(g_ticks / 100); }
-
 
 int64_t sys_uptime_ticks(syscall_frame_t *f)
 { (void)f; return (int64_t)g_ticks; }
 
-
-
-/*
- * sys_rtc_read() — returns the CMOS RTC date/time packed into a
- * single uint64: year(16) | month(8) | day(8) | hour(8) | min(8) | sec(8)
- * Packing avoids needing a user-pointer-out-parameter + uptr_ok dance
- * for six small fields.
- */
 int64_t sys_rtc_read(syscall_frame_t *f)
 {
     (void)f;
@@ -808,8 +827,6 @@ int64_t sys_rtc_read(syscall_frame_t *f)
     return (int64_t)packed;
 }
 
-
-
 int64_t sys_blake3(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, f->rsi)) return -1;
@@ -817,5 +834,4 @@ int64_t sys_blake3(syscall_frame_t *f)
     blake3_hash((const uint8_t *)(uintptr_t)f->rdi, f->rsi, (uint8_t *)(uintptr_t)f->rdx);
     return 0;
 }
-
 

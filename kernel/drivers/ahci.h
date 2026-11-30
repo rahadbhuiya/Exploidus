@@ -20,7 +20,7 @@
 #define FIS_TYPE_DATA           0x46        /* Data FIS - bidirectional */
 #define FIS_TYPE_BIST           0x58        /* BIST activate FIS - bidirectional */
 #define FIS_TYPE_PIO_SETUP      0x5F        /* PIO setup FIS - device to host */
-#define FIS_TYPE_DEV_BITS       0xA1        /* Set device bits FIS - device to host */
+#define FIS_TYPE_DEV_BITS       0xA1
 
 /* ATA Commands */
 #define ATA_CMD_READ_DMA_EXT    0x25
@@ -52,19 +52,19 @@
 
 /* Host to Device Register FIS */
 typedef struct {
-    uint8_t  fis_type;      /* FIS_TYPE_REG_H2D */
+    uint8_t  fis_type;
     uint8_t  pmport_c;      /* Port multiplier:4, Reserved:3, Command/Control:1 */
     uint8_t  command;       /* ATA Command */
     uint8_t  featurel;      /* Feature Register 7:0 */
 
-    uint8_t  lba0;          /* LBA 7:0 */
-    uint8_t  lba1;          /* LBA 15:8 */
-    uint8_t  lba2;          /* LBA 23:16 */
+    uint8_t  lba0;
+    uint8_t  lba1;
+    uint8_t  lba2;
     uint8_t  device;        /* Device Register (1<<6 = LBA) */
 
-    uint8_t  lba3;          /* LBA 31:24 */
-    uint8_t  lba4;          /* LBA 39:32 */
-    uint8_t  lba5;          /* LBA 47:40 */
+    uint8_t  lba3;
+    uint8_t  lba4;
+    uint8_t  lba5;
     uint8_t  featureh;      /* Feature Register 15:8 */
 
     uint8_t  countl;        /* Sector Count 7:0 */
@@ -94,12 +94,12 @@ typedef struct {
 /* Command Header */
 typedef struct {
     uint8_t  cfl:5;         /* Command FIS length in DWORDS (5 for 20 bytes) */
-    uint8_t  a:1;           /* ATAPI */
-    uint8_t  w:1;           /* Write (1 = Write to device, 0 = Read from device) */
+    uint8_t  a:1;
+    uint8_t  w:1;
     uint8_t  p:1;           /* Prefetchable */
     uint8_t  r:1;           /* Reset */
-    uint8_t  b:1;           /* BIST */
-    uint8_t  c:1;           /* Clear Busy upon R_OK */
+    uint8_t  b:1;
+    uint8_t  c:1;
     uint8_t  reserved0:1;
     uint8_t  pmp:4;         /* Port Multiplier Port */
 

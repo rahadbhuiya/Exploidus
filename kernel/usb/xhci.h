@@ -98,4 +98,4 @@ bool     xhci_is_present(void);
 uint32_t xhci_port_count(void);
 uint32_t xhci_connected_devices(void);
 
-#endif /* EXPLOIDUS_XHCI_H */
+#endif

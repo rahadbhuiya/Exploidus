@@ -1,22 +1,10 @@
-/*
- * terminal.c — Exploidus GUI Terminal (Phase 3)
- *
- * A compositor-managed window containing a character grid terminal.
- * Receives IPC_MSG_KEY_DOWN events from the compositor, builds a
- * command line, executes a small built-in command set (no fork/exec
- * needed for basics), and renders monospace text into its SHM buffer.
- *
- * This is intentionally a separate, minimal shell — not a wrapper
- * around exploish — to keep the rendering path simple and avoid
- * coupling the text-mode shell to the GUI protocol.
- */
+
 
 /* __EXPLOIDUS_USERSPACE__ defined by -D flag in SHELL_CFLAGS */
 #include "../libc/syscall.h"
 #include "../compositor/compositor.h"
 #include "../compositor/gui_font.h"
 
-/*  window / grid geometry  */
 #define CELL_W      8        /* glyph cell width  = GUI_FONT_W             */
 #define CELL_H      16       /* glyph cell height = GUI_FONT_H            */
 #define GRID_COLS   76
@@ -32,15 +20,11 @@
 
 static uint32_t *g_buf;    /* SHM pixel buffer, WIN_W x WIN_H ARGB32 */
 
-/*  character cell grid (what gets rendered)  */
 static char     g_grid[GRID_ROWS][GRID_COLS];
 static int      g_cur_row = 0, g_cur_col = 0;
 
-/*  input line buffer  */
 static char     g_line[256];
 static int      g_line_len = 0;
-
-/*  pixel buffer primitives  */
 
 static void buf_fill(int x, int y, int w, int h, uint32_t col)
 {
@@ -53,14 +37,11 @@ static void buf_fill(int x, int y, int w, int h, uint32_t col)
     }
 }
 
-
 static void buf_glyph(int x, int y, unsigned char c, uint32_t fg)
 {
     /* Use the shared 8x16 font from gui_font.h */
     gui_font_char(g_buf, WIN_W, WIN_H, x, y, c, fg, 0);
 }
-
-/*  grid → pixel render  */
 
 /* Redraws exactly one cell's worth of pixels: background, then the
  * glyph if any. Used by the incremental fast path below instead of
@@ -99,8 +80,6 @@ static void render_grid(void)
     draw_cursor_at(g_cur_row, g_cur_col);
 }
 
-/*  grid manipulation  */
-
 static void grid_scroll(void)
 {
     for (int r = 0; r < GRID_ROWS - 1; r++)
@@ -138,8 +117,6 @@ static void grid_puts(const char *s)
     while (*s) grid_putc(*s++);
 }
 
-/*  tiny string helpers (no libc here)  */
-
 static int term_streq(const char *a, const char *b)
 {
     while (*a && *a == *b) { a++; b++; }
@@ -151,8 +128,6 @@ static int term_starts(const char *s, const char *prefix)
     while (*prefix) { if (*s++ != *prefix++) return 0; }
     return 1;
 }
-
-/*  built-in commands  */
 
 static void cmd_help(void)
 {
@@ -292,7 +267,6 @@ static void cmd_uptime(void)
 
 static int g_should_exit = 0;
 
-/*  skip leading spaces  */
 static const char *term_skip(const char *s)
 {
     while (*s == ' ') s++;
@@ -360,14 +334,10 @@ static void execute_line(const char *line)
     grid_puts("unknown: "); grid_puts(line); grid_putc('\n');
 }
 
-/*  prompt  */
-
 static void draw_prompt(void)
 {
     grid_puts("star@exploidus:~$ ");
 }
-
-/*  main  */
 
 void main(void)
 {
@@ -382,7 +352,6 @@ void main(void)
         exit(1);
     }
 
-    /* 1. SHM pixel buffer */
     uint32_t shm_id = shm_create((uint64_t)(WIN_W * WIN_H * 4));
     if (!shm_id) { write(1, "terminal: shm_create failed\n", 29); exit(1); }
 
@@ -390,7 +359,6 @@ void main(void)
     if (!mapped) { write(1, "terminal: shm_map failed\n", 26); exit(1); }
     g_buf = mapped;
 
-    /* 2. Init grid + welcome text */
     for (int r = 0; r < GRID_ROWS; r++)
         for (int c = 0; c < GRID_COLS; c++)
             g_grid[r][c] = 0;
@@ -400,7 +368,6 @@ void main(void)
     draw_prompt();
     render_grid();
 
-    /* 3. Register window */
     if (comp_win_create(comp_pid, shm_id, 120, 60, WIN_W, WIN_H,
                         WIN_FLAG_DECORATED, "Terminal") < 0) {
         write(1, "terminal: comp_win_create failed\n", 34);
@@ -408,7 +375,6 @@ void main(void)
     }
     comp_damage(comp_pid, shm_id, 0, 0, WIN_W, WIN_H);
 
-    /* 4. Event loop */
     ipc_msg_t msg;
     while (!g_should_exit) {
         ipc_recv(&msg);   /* blocking */
@@ -417,21 +383,6 @@ void main(void)
             key_msg_t *k = (key_msg_t *)msg.data;
             char c = (char)k->ascii;
 
-            /*
-             * Incremental fast path: render_grid() redraws every one
-             * of GRID_ROWS*GRID_COLS (1672) cells and comp_damage()
-             * used to always mark the *whole* window dirty, on every
-             * single keystroke. That was the main source of the
-             * typing lag/stutter -- one glyph changing doesn't need
-             * ~1672 glyph redraws plus a full-window composite. For
-             * plain typing and backspace that don't cross a line
-             * boundary, touch only the one or two cells that actually
-             * changed and send damage for just that small rect.
-             * Anything that moves to a new row (Enter, wrapping at
-             * end of line, or nothing changed at all) still falls
-             * back to the full render_grid() + full-window damage,
-             * since scrolling genuinely does touch every row.
-             */
             if (c == '\n' || c == '\r') {
                 g_line[g_line_len] = 0;
                 grid_putc('\n');
@@ -480,7 +431,6 @@ void main(void)
         }
     }
 
-    /* 5. Cleanup */
     comp_win_destroy(comp_pid, shm_id);
     shm_unmap(mapped, (uint64_t)(WIN_W * WIN_H * 4));
     shm_destroy(shm_id);

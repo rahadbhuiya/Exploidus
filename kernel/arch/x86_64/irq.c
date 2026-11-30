@@ -55,8 +55,8 @@ static void pic_remap(void)
     outb(PIC1_CMD, PIC_INIT);
     outb(PIC2_CMD, PIC_INIT);
 
-    outb(PIC1_DATA, 32);   // IRQ0-7 -> 32-39
-    outb(PIC2_DATA, 40);   // IRQ8-15 -> 40-47
+    outb(PIC1_DATA, 32);
+    outb(PIC2_DATA, 40);
 
     outb(PIC1_DATA, 4);
     outb(PIC2_DATA, 2);
@@ -74,7 +74,6 @@ void irq_init(void)
 
     pic_remap();
 
-    /* CRITICAL FIX */
     pic_mask_all();
     pic_enable_minimal();
 }

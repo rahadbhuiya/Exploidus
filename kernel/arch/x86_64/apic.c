@@ -82,9 +82,9 @@ void apic_send_ipi(uint8_t dest_apic_id, uint32_t dword_low)
     while (apic_read(0x300) & (1 << 12)) {
         __asm__ volatile ("pause");
     }
-    /* Write ICR high (bits 24-31 = destination APIC ID) */
+
     apic_write(0x310, (uint32_t)dest_apic_id << 24);
-    /* Write ICR low to dispatch IPI */
+
     apic_write(0x300, dword_low);
 }
 
@@ -104,6 +104,5 @@ void apic_init_ap(void)
     svr |= 0xFF;
     apic_write(APIC_SVR, svr);
 
-    /* Clear Task Priority Register (TPR) */
     apic_write(0x80, 0);
 }

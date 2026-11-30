@@ -31,11 +31,7 @@ typedef struct {
      * same EXDEV-style restriction real rename(2) has). NULL = unsupported. */
     int      (*rename)(vfs_node_t *old_dir, const char *old_name,
                         vfs_node_t *new_dir, const char *new_name);
-    /* Create a symlink dirent named `name` in `dir`, whose stored
-     * content is the raw target path string `target` (not
-     * interpreted or validated at creation time -- a dangling or
-     * relative target is not an error here, same as real symlink(2)).
-     * NULL = unsupported. */
+
     int      (*symlink)(vfs_node_t *dir, const char *name, const char *target);
     /* Persist a new group_gid to disk; NULL = unsupported. Same
      * authorization model as chmod above -- no owner/root check here
@@ -53,19 +49,8 @@ struct vfs_node {
     void            *fs_data;  /* filesystem-private pointer */
     vfs_node_t      *parent;
 
-    /* Unix-style permission bits (owner/group/other rwx), populated by
-     * whichever filesystem created this node. Default 0777 (fully
-     * permissive) for filesystems/pseudo-nodes that don't track modes,
-     * so this is purely additive — nothing that worked before is
-     * newly restricted unless a filesystem actually sets a tighter
-     * value (ExFS does, from its on-disk inode). */
     uint32_t        mode;
 
-    /* Owning user ID (see process_t.uid / exfs_inode_t.owner_uid).
-     * Default UID_ROOT for filesystems/pseudo-nodes that don't track
-     * an owner -- combined with vfs_open()'s "UID_ROOT bypasses all
-     * checks" rule, that's the same "fully permissive by default"
-     * behavior as the mode field above, for the same reason. */
     uint32_t        owner_uid;
 
     /* Owning group ID (see process_t.gid / exfs_inode_t.group_gid).
@@ -90,13 +75,7 @@ int         vfs_create(const char *path, uint8_t type);
 int         vfs_unlink(const char *path);
 int         vfs_rmdir(const char *path);
 int         vfs_rename(const char *old_path, const char *new_path);
-/* vfs_lookup() follows symlinks transparently, including the final
- * path component (so opening/reading/writing through a symlink just
- * works) -- bounded by an internal depth limit against cycles.
- * vfs_lookup_link() resolves intermediate components the same way
- * but returns the symlink node itself if the FINAL component is a
- * symlink, instead of following it -- for readlink()/lstat-style
- * callers that want the link, not its target. */
+
 vfs_node_t *vfs_lookup_link(const char *path);
 int         vfs_symlink(const char *target, const char *linkpath);
 int64_t     vfs_readlink(const char *path, char *buf, uint64_t bufsize);

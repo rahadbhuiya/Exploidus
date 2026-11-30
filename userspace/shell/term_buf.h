@@ -67,5 +67,4 @@ int  term_key(term_buf_t *t, char c);
 /* render the terminal into the framebuffer */
 void term_render(term_buf_t *t, uint32_t bg_color);
 
-/* get the completed input line (call after term_key returns 1) */
 const char *term_get_line(term_buf_t *t);

@@ -1,16 +1,4 @@
-/*
- * sshd_packet.c -- SSH binary packet protocol (RFC 4253 Section 6)
- * and SSH_MSG_KEXINIT (Section 7.1) construction/parsing.
- *
- * This is protocol framing/bookkeeping, not cryptographic primitive
- * code -- written directly from RFC 4253's own field-by-field
- * description rather than ported from a reference, the same way
- * chacha20poly1305.c's AEAD glue was (see that file's comment):
- * there's no equivalent "donna"-style reference for packet framing,
- * and the risk profile is different from field arithmetic -- a
- * framing bug produces a packet that fails to parse (loud, easy to
- * notice) rather than a subtly wrong number (quiet, easy to miss).
- */
+
 
 #include <stdint.h>
 #include <stddef.h>
@@ -24,15 +12,6 @@
 static void print(const char *s)   { puts(s); }
 static void println(const char *s) { puts(s); putc('\n'); }
 
-/*
- * Tiny local mem helpers instead of <string.h> -- including both
- * <string.h> and "../libc/syscall.h" directly conflicts (string.h
- * declares a real slen(), syscall.h separately defines its own
- * static inline slen() guarded only by __EXPLOIDUS_LIBC__, with no
- * _STRING_H_-style guard the way its puts()/putc() have against
- * _STDIO_H_ -- see sshd.c's own comment on the analogous puts/putc
- * conflict). Simplest fix is avoiding <string.h> here entirely.
- */
 static void mcopy(void *dst, const void *src, uint32_t n) {
     uint8_t *d = (uint8_t *)dst; const uint8_t *s = (const uint8_t *)src;
     for (uint32_t i = 0; i < n; i++) d[i] = s[i];
@@ -43,8 +22,6 @@ static int mcompare(const void *a, const void *b, uint32_t n) {
     return 0;
 }
 static uint32_t slen(const char *s) { uint32_t n = 0; while (s[n]) n++; return n; }
-
-/* ---- reliable send/recv over a stream socket ---- */
 
 static int send_all(cap_token_t cap, int fd, const uint8_t *buf, uint32_t len) {
     uint32_t off = 0;
@@ -68,8 +45,6 @@ static int recv_exact(cap_token_t cap, int fd, uint8_t *buf, uint32_t len) {
     return 1;
 }
 
-/* ---- big-endian uint32 helpers ---- */
-
 static void put_u32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
     p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)(v);
@@ -80,8 +55,6 @@ static uint32_t get_u32(const uint8_t *p) {
            ((uint32_t)p[2] << 8)  | (uint32_t)p[3];
 }
 
-/* ---- binary packet protocol (RFC 4253 Section 6) ---- */
-
 static int plain_send(cap_token_t cap, int fd, const uint8_t *payload,
                       uint32_t payload_len) {
     static uint8_t buf[SSH_PACKET_MAX + 64];
@@ -90,18 +63,6 @@ static int plain_send(cap_token_t cap, int fd, const uint8_t *payload,
     if (payload_len > SSH_PACKET_MAX)
         return 0;
 
-    /*
-     * BUG FIX: RFC 4253 Section 6 requires "the length of the
-     * concatenation of 'packet_length', 'padding_length', 'payload',
-     * and 'random padding'" -- i.e. the FULL on-wire size INCLUDING
-     * the 4-byte packet_length field itself -- to be a multiple of
-     * the block size. This originally only aligned
-     * (padding_length + payload + padding), which is packet_length's
-     * own VALUE, missing the +4 for the length field that precedes
-     * it on the wire. A real OpenSSH client correctly rejected the
-     * result: "padding error: need N block 8 mod 4" -- the "mod 4"
-     * there is exactly this off-by-4.
-     */
     uint32_t base = 4 + 1 + payload_len; /* length field + padding_length byte + payload */
     uint32_t pad = block_size - (base % block_size);
     if (pad < 4) pad += block_size;
@@ -133,11 +94,7 @@ static int32_t plain_recv(cap_token_t cap, int fd, uint8_t *out) {
         return -1;
 
     uint32_t packet_length = get_u32(lenbuf);
-    /* RFC 4253 Section 6.1 recommends rejecting absurd lengths before
-     * ever trying to allocate/read them -- 5 is the smallest possible
-     * (padding_length byte + 4 bytes minimum padding, zero payload),
-     * SSH_PACKET_MAX bounds the other end against both malicious and
-     * simply-too-large-for-this-implementation packets. */
+
     if (packet_length < 5 || packet_length > SSH_PACKET_MAX)
         return -1;
 
@@ -153,27 +110,6 @@ static int32_t plain_recv(cap_token_t cap, int fd, uint8_t *out) {
     mcopy(out, buf + 1, payload_len);
     return (int32_t)payload_len;
 }
-
-/* ---- chacha20-poly1305@openssh.com packet layer ----
- *
- * OpenSSH's construction (PROTOCOL.chacha20poly1305), NOT RFC 8439:
- *   - 64 bytes of key per direction: K_2 = key[0..31] (main: payload
- *     and the one-time Poly1305 key), K_1 = key[32..63] (header: the
- *     4-byte length).
- *   - The nonce is the 32-bit packet sequence number as an 8-byte
- *     big-endian value. OpenSSH uses the original ChaCha layout (64-bit
- *     block counter, 64-bit nonce); with the counter's high word zero
- *     that is exactly the RFC 8439 layout with the 12-byte nonce
- *     00 00 00 00 || seqno8, which is what chacha20.c implements.
- *   - Poly1305 key = first 32 bytes of K_2's block 0; the payload is
- *     encrypted with K_2 from block 1; the length with K_1 from block 0.
- *   - Tag = Poly1305 over (encrypted length || encrypted body), 16
- *     bytes, appended. Wire: enc(len)[4] || enc(body)[len] || tag[16].
- *   - packet_length is NOT included in the padding alignment: it
- *     is (padding_length byte + payload + padding), a multiple of 8,
- *     with at least 4 bytes of padding.
- * The tag is verified BEFORE anything is decrypted or parsed.
- */
 
 static void chacha_nonce(uint8_t n[12], uint32_t seq) {
     for (int i = 0; i < 8; i++) n[i] = 0;
@@ -252,8 +188,6 @@ static int32_t enc_recv(ssh_transport_t *t, uint8_t *out) {
     return (int32_t)payload_len;
 }
 
-/* ---- transport: sequence numbers + plaintext/encrypted dispatch ---- */
-
 void ssh_transport_init(ssh_transport_t *t, cap_token_t cap, int fd) {
     wipe(t, sizeof(*t));
     t->cap = cap;
@@ -290,14 +224,6 @@ void ssh_transport_wipe(ssh_transport_t *t) {
     wipe(t, sizeof(*t));
 }
 
-/* ---- SSH_MSG_KEXINIT (RFC 4253 Section 7.1) ---- */
-
-/* This server's one and only supported algorithm per category --
- * see the crypto primitives in kernel/crypto/ this corresponds to.
- * No fallback/legacy algorithms offered: a real client that doesn't
- * support one of these will simply fail to negotiate, which is
- * correct (this implementation genuinely can't speak anything else
- * yet) rather than silently degrading to something weaker. */
 #define KEX_ALGORITHMS      "curve25519-sha256"
 #define HOST_KEY_ALGORITHMS "ssh-ed25519"
 #define CIPHER_ALGORITHMS   "chacha20-poly1305@openssh.com"

@@ -1,28 +1,5 @@
-/*
- * Only include stdio.h -- it pulls in syscall.h itself (execve(),
- * getpid(), write(), ...). Including "../libc/syscall.h" directly
- * *before* stdio.h would redeclare puts()/putc() with a conflicting
- * signature (stdio.h defines _STDIO_H_ before its own #include
- * "syscall.h", which is what makes syscall.h skip its raw-syscall
- * puts()/putc() shims in favor of stdio.h's real ones -- see
- * syscall.h's "#ifndef _STDIO_H_" around them).
- */
-#include <stdio.h>
 
-/*
- * exectarget — the program exectest.c execve()'s into. Never run
- * directly on its own for the interesting part of the test (it's a
- * normal, spawn()-able binary too, it just won't have anything
- * interesting in argv/envp if you do). Prints:
- *
- *   - its own pid (compare against the pid the shell reported when
- *     it *spawned exectest* -- if they match, execve() really did
- *     replace the process in place rather than starting a new one)
- *   - every argv[] it received (proves argv passed through execve())
- *   - every envp[] it received (proves envp passed through execve())
- *   - a decrementing "hop count" in argv[1], if present, and whether
- *     it should execve() again -- see exectest.c's ping-pong mode
- */
+#include <stdio.h>
 
 int main(int argc, char **argv, const char **envp)
 {
@@ -38,14 +15,6 @@ int main(int argc, char **argv, const char **envp)
     for (int i = 0; i < envc; i++)
         printf("exectarget: envp[%d]=%s\n", i, envp[i]);
 
-    /* Ping-pong mode: argv[1] is a decimal hop counter. If it's still
-     * above zero, execve() back into ourselves with it decremented --
-     * this repeatedly exercises the "free the old address space"
-     * path in sys_execve_impl() (kernel/proc/fork_exec.c) many times
-     * in a row under the SAME pid, which a single one-shot exec can't
-     * catch (a leak on every call only shows up after several). Run
-     * `free` in the shell before and after to compare physical-page
-     * counts. */
     if (argc >= 2) {
         int hops = 0;
         for (const char *p = argv[1]; *p >= '0' && *p <= '9'; p++)

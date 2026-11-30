@@ -1,38 +1,11 @@
-/*
- * auditd.c — Exploidus Audit Daemon
- *
- * Reads the kernel audit ring via SYS_AUDIT_DUMP syscall
- * and writes human-readable log entries to /var/log/audit.log
- *
- * Runs as INTENT_AUDIT process — highest scheduler priority.
- * Polls every 500ms, logs new events since last read.
- *
- * Event types:
- *   0  CAP_CREATE      — capability token created
- *   1  CAP_DENIED      — capability check failed (suspicious)
- *   2  CAP_FORGERY     — forged token detected (CRITICAL)
- *   3  CAP_REVOKE      — capability revoked
- *   4  CAP_DELEGATE    — capability delegated
- *   5  SYSCALL         — syscall issued
- *   6  PROC_FORK       — process forked
- *   7  PROC_EXEC       — process exec'd
- *   8  PROC_EXIT       — process exited
- *   9  MEM_ALLOC       — memory allocated
- *   10 MEM_FREE        — memory freed
- *   11 FILE_OPEN       — file opened
- *   12 FILE_WRITE      — file written (FIM triggers here)
- *   13 NET_SEND        — network packet sent
- *   14 NET_RECV        — network packet received
- */
+
 
 #include "../libc/syscall.h"
 
-/*  Config  */
 #define AUDIT_BUF_SIZE   256
 #define POLL_INTERVAL    50    /* ticks (~500ms at 100Hz) */
 #define LOG_PATH         "/var/log/audit.log"
 
-/*  Helpers  */
 static void println(const char *s) { puts(s); putc('\n'); }
 
 static void print_uint(uint64_t n)
@@ -56,7 +29,7 @@ static const char *event_name(uint32_t ev)
     switch (ev) {
         case 0:  return "CAP_CREATE  ";
         case 1:  return "CAP_DENIED  ";
-        case 2:  return "CAP_FORGERY ";  /* CRITICAL */
+        case 2:  return "CAP_FORGERY ";
         case 3:  return "CAP_REVOKE  ";
         case 4:  return "CAP_DELEGATE";
         case 5:  return "SYSCALL     ";
@@ -79,13 +52,11 @@ static int is_critical(uint32_t ev)
     return (ev == 1 || ev == 2);
 }
 
-/*  Log one entry to stdout + log file  */
 static void log_entry(int logfd, const audit_entry_user_t *e)
 {
     /* Format: [TICK] PID=N EVENT arg0=X arg1=X */
     const char *prefix = is_critical(e->event) ? "[AUDITD][WARN] " : "[AUDITD] ";
 
-    /* Write to stdout */
     puts(prefix);
     puts("tick="); print_uint(e->timestamp);
     puts(" pid=");  print_uint(e->pid);
@@ -103,14 +74,12 @@ static void log_entry(int logfd, const audit_entry_user_t *e)
     }
 }
 
-/*  Main  */
 void main(void)
 {
     println("=== Exploidus Audit Daemon (auditd) ===");
     println("Polling kernel audit ring...");
     println("");
 
-    /* Open log file */
     int logfd = open(LOG_PATH, O_WRONLY | O_CREAT | O_TRUNC);
     if (logfd < 0) {
         println("[AUDITD] Warning: could not open /var/log/audit.log");

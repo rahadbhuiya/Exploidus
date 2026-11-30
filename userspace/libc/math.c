@@ -1,18 +1,14 @@
 #include "math.h"
 
-
 /* Native-instruction ones — the compiler lowers these to a single */
 /* SSE instruction (no external libm call), so they're free/exact. */
-
 
 double fabs(double x)  { return __builtin_fabs(x); }
 float  fabsf(float x)  { return __builtin_fabsf(x); }
 double sqrt(double x)  { return __builtin_sqrt(x); }
 float  sqrtf(float x)  { return __builtin_sqrtf(x); }
 
-
 /* floor / ceil / trunc / fmod */
-
 
 double trunc(double x)
 {
@@ -38,9 +34,7 @@ double fmod(double x, double y)
     return x - t * y;
 }
 
-
 /* sin / cos / tan — range-reduce to [-pi, pi], then Taylor series */
-
 
 #define TWO_PI (2.0 * M_PI)
 
@@ -143,9 +137,7 @@ double tanh(double x)
     return (e2x - 1.0) / (e2x + 1.0);
 }
 
-
 /* exp / log / pow */
-
 
 #define LN2 0.6931471805599453
 

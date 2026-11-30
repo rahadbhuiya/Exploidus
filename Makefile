@@ -63,7 +63,7 @@ KERNEL_C_SRCS := \
     kernel/mm/pmm.c kernel/mm/vmm.c kernel/mm/kmalloc.c kernel/mm/slab.c \
     kernel/cap/capability.c kernel/cap/broker.c \
     kernel/crypto/blake3.c kernel/audit/audit.c \
-    kernel/proc/process.c kernel/proc/scheduler.c \
+    kernel/proc/process.c kernel/proc/scheduler.c kernel/proc/thread.c \
     kernel/proc/fork_exec.c kernel/syscall/table.c kernel/syscall/sys_file.c kernel/syscall/sys_net.c kernel/syscall/sys_proc.c \
     kernel/drivers/vga.c kernel/drivers/serial.c \
     kernel/drivers/pci.c kernel/drivers/ahci.c kernel/drivers/nvme.c \

@@ -78,7 +78,7 @@ void mouse_draw_cursor(void)
             g_cursor_save[row*16+col] = *p;
             /* White fill with black outline for visibility on any background */
             int set = !!(cursor_shape[row] & (0x8000>>col));
-            /* Check any neighbouring pixel in shape for outline */
+
             int outline = 0;
             if (!set) {
                 if (row>0  && (cursor_shape[row-1] & (0x8000>>col)))           outline=1;

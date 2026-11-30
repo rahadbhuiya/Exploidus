@@ -24,10 +24,10 @@ static int64_t pipe_op_read(vfs_node_t *node, uint64_t offset, void *buf, uint64
     while (read_bytes < len) {
         if (p->count == 0) {
             if (!p->write_open) {
-                break; /* EOF */
+                break;
             }
             if (read_bytes > 0) {
-                break; /* Return data collected so far */
+                break;
             }
             sched_yield(); /* Wait for writer to produce data */
             if (!p->write_open && p->count == 0) break;
@@ -110,7 +110,6 @@ int pipe_create(int fds[2])
     p->read_open = true;
     p->write_open = true;
 
-    /* Create read endpoint node */
     vfs_node_t *r_node = kmalloc(sizeof(vfs_node_t));
     pipe_endpoint_t *r_ep = kmalloc(sizeof(pipe_endpoint_t));
     if (!r_node || !r_ep) {
@@ -127,7 +126,6 @@ int pipe_create(int fds[2])
     r_node->fs_data = r_ep;
     r_node->refcount = 1;
 
-    /* Create write endpoint node */
     vfs_node_t *w_node = kmalloc(sizeof(vfs_node_t));
     pipe_endpoint_t *w_ep = kmalloc(sizeof(pipe_endpoint_t));
     if (!w_node || !w_ep) {

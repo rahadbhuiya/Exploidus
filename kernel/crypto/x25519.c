@@ -32,12 +32,6 @@ fsum(limb *output, const limb *in) {
     output[4] += in[4];
 }
 
-/* Find the difference of two numbers: output = in - output
- * (note the order of the arguments!)
- *
- * Assumes that out[i] < 2**52
- * On return, out[i] < 2**55
- */
 static inline void force_inline
 fdifference_backwards(felem out, const felem in) {
     /* 152 is 19 << 3 */
@@ -276,13 +270,6 @@ fmonty(limb *x2, limb *z2,             /* output 2Q */
     fmul(z2, zz, zzz);
 }
 
-/*
- * Maybe swap the contents of two limb arrays (a and b), each 5
- * elements long. Perform the swap iff swap is non-zero. Does the
- * swap without branching on (or otherwise leaking) which side was
- * selected -- essential for this to stay constant-time in cmult()
- * below, where the swap is driven by a secret key bit.
- */
 static void
 swap_conditional(limb a[5], limb b[5], limb iswap) {
     unsigned i;

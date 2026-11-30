@@ -6,13 +6,6 @@
 #include "../../crypto/blake3.h"
 #include <string.h>
 
-/*
- * Crash injection hook for testing journal replay idempotency.
- * Armed via SYS_DEBUG_EXFS_CRASH:
- *   1 = pre-commit (slots written, before header commit)
- *   2 = post-commit (header written, before block update)
- *   3 = post-apply (blocks written, before header clear)
- */
 static volatile int g_exfs_crash_point = 0;
 
 void exfs_debug_arm_crash(int point)
@@ -37,20 +30,10 @@ static void exfs_debug_crash_now(void)
     for (;;) { __asm__ volatile ("hlt"); }
 }
 
-/* Forward declarations: exfs_write_inode() needs to route through the
- * journal-aware metadata writer, but the journal machinery itself
- * (defined further down, right after exfs_write_inode) also calls
- * exfs_write_inode() indirectly via callers throughout this file — so
- * neither can textually come first without one of them forward-
- * declaring the other. */
 static bool exfs_meta_write_block(exfs_volume_t *vol, uint64_t block_idx,
                                    const void *data);
 static bool exfs_txn_read_block(exfs_volume_t *vol, uint64_t block_idx,
                                  void *buf);
-
-
-/*  Low-level block I/O                                                 */
-
 
 static bool exfs_read_block(exfs_volume_t *vol, uint64_t block_idx,
                              void *buf)
@@ -128,15 +111,6 @@ static bool exfs_write_block(exfs_volume_t *vol, uint64_t block_idx,
     return true;
 }
 
-
-/*  In-memory block bitmap helpers                                      */
-/*                                                                       */
-/*  vol->block_bitmap is a kmalloc'd byte array. One bit per block     */
-/*  (1 = used, 0 = free).  The volume superblock tracks free_blocks.   */
-/*  On mount the bitmap is loaded from disk. On alloc/free it is       */
-/*  updated in memory and written back to the single bitmap block.      */
-
-
 /* Bits per bitmap byte and per bitmap disk-block */
 #define BITS_PER_BYTE       8
 #define BITS_PER_BLK        (EXFS_BLOCK_SIZE * BITS_PER_BYTE)
@@ -212,9 +186,7 @@ static void exfs_free_block(exfs_volume_t *vol, uint64_t blk)
     flush_bitmap(vol);
 }
 
-
 /*  Inode read / write */
-
 
 static bool exfs_read_inode(exfs_volume_t *vol, uint64_t inode_num,
                              exfs_inode_t *out)
@@ -247,17 +219,7 @@ static bool exfs_write_inode(exfs_volume_t *vol, uint64_t inode_num,
     return exfs_meta_write_block(vol, block_idx, block_buf);
 }
 
-
-/*  Metadata journal — crash-consistent redo log                        */
-/*                                                                       */
-/*  See EXFS_JOURNAL_MAGIC in exfs.h for the design/scope. Usage        */
-/*  pattern throughout this file:                                       */
-/*                                                                       */
-/*      exfs_journal_begin(vol);                                        */
-/*      ... exfs_meta_write_block()/exfs_write_inode() calls, which     */
 /*          transparently stage into the transaction while it's active */
-/*      exfs_journal_commit(vol);   // atomically applies everything    */
-
 
 /*
  * exfs_journal_stage — record a block's new content as part of the
@@ -284,12 +246,7 @@ static bool exfs_journal_stage(exfs_volume_t *vol, uint64_t block_idx,
     }
 
     if (vol->jtxn_count >= EXFS_JOURNAL_MAX_BLOCKS) {
-        /* Transaction grew past what the journal can hold — extremely
-         * unlikely for any single ExFS operation (create/unlink/rmdir/
-         * rename/write each touch only a handful of metadata blocks),
-         * but if it ever happens, write straight through rather than
-         * silently drop the update. Documented, not fixed: a bigger
-         * journal region or a growable one would remove this cap. */
+
         serial_print("[ExFS] journal: transaction exceeded capacity, "
                       "writing block directly (crash-atomicity not "
                       "guaranteed for this block)\n");
@@ -302,13 +259,6 @@ static bool exfs_journal_stage(exfs_volume_t *vol, uint64_t block_idx,
     return true;
 }
 
-/*
- * exfs_meta_write_block — write a metadata block (inode table block,
- * directory block, indirect/double-indirect pointer block). Routes
- * through the journal while a transaction is active; writes straight
- * through otherwise (matches old behavior for any call site outside a
- * begin/commit pair, and for legacy/no-journal volumes).
- */
 static bool exfs_meta_write_block(exfs_volume_t *vol, uint64_t block_idx,
                                    const void *data)
 {
@@ -468,11 +418,6 @@ static void exfs_journal_replay(exfs_volume_t *vol)
     serial_print("[ExFS] Journal: replay complete\n");
 }
 
-
-/*  Logical file-block -> disk-block resolution (direct/indirect/       */
-/*  double-indirect), shared by read and write                         */
-
-
 /*
  * exfs_resolve_block — translate a logical block index within a file
  * into a disk block number, walking direct pointers, then single
@@ -572,10 +517,6 @@ static uint64_t exfs_resolve_block(exfs_volume_t *vol, exfs_inode_t *in,
     return 0;
 }
 
-
-/*  Whole-file integrity hash                                           */
-
-
 /*
  * exfs_compute_whole_file_hash — BLAKE3 over the file's entire current
  * content (offset 0 .. in->size), streamed through blake3_update() one
@@ -611,10 +552,6 @@ static void exfs_compute_whole_file_hash(exfs_volume_t *vol,
     blake3_final(&ctx, digest);
     memcpy(out_hash, digest, 8);
 }
-
-
-/*  Provenance record append                                            */
-
 
 /*
  * exfs_append_prov — append one provenance record for an inode.
@@ -659,9 +596,7 @@ static void exfs_append_prov(exfs_volume_t *vol, uint64_t inode_num,
     audit_record(AUDIT_FILE_WRITE, pid, inode_num, (uint64_t)op);
 }
 
-
 /*  VFS operation implementations for ExFS */
-
 
 typedef struct {
     exfs_volume_t *vol;
@@ -696,7 +631,6 @@ int exfs_debug_corrupt_file(vfs_node_t *node)
     serial_print(ok ? " (write ok)\n" : " (write FAILED)\n");
     return ok ? 0 : -1;
 }
-
 
 static int exfs_op_open(vfs_node_t *node, uint32_t flags)
 {
@@ -803,12 +737,6 @@ static int64_t exfs_op_write(vfs_node_t *node, uint64_t offset,
     const uint8_t *src     = (const uint8_t *)buf;
     bool           inode_dirty = false;
 
-    /* Metadata (inode + any newly allocated indirect/double-indirect
-     * pointer blocks) written during this call is journaled as one
-     * transaction, so a crash mid-write never leaves a half-updated
-     * inode or a pointer block referencing garbage. The data blocks
-     * themselves are written directly, below, before the transaction
-     * even opens — ordered-mode, see EXFS_JOURNAL_MAGIC in exfs.h. */
     while (written < len) {
         uint64_t file_block = (offset + written) / EXFS_BLOCK_SIZE;
         uint64_t block_off  = (offset + written) % EXFS_BLOCK_SIZE;
@@ -847,12 +775,7 @@ static int64_t exfs_op_write(vfs_node_t *node, uint64_t offset,
     }
 
     if (inode_dirty) {
-        /* Whole-file integrity hash, recomputed after size/content
-         * settle -- see exfs_compute_whole_file_hash()'s comment for
-         * what this covers and its cost. Only worth doing when the
-         * inode is actually dirty (i.e. this write changed anything);
-         * a zero-length write() that touched nothing leaves the
-         * existing hash (and file) untouched. */
+
         uint8_t digest[8];
         exfs_compute_whole_file_hash(vol, in, digest);
         memcpy(in->block_hash, digest, sizeof(in->block_hash));
@@ -874,7 +797,6 @@ static vfs_node_t *exfs_op_lookup(vfs_node_t *dir, const char *name)
     exfs_node_data_t *nd = (exfs_node_data_t *)dir->fs_data;
     exfs_inode_t     *in = &nd->inode;
 
-    /* Read directory blocks and scan for the entry */
     static uint8_t block_buf[EXFS_BLOCK_SIZE];
 
     for (uint64_t b = 0; b < EXFS_MAX_DIR_BLOCKS; b++) {
@@ -934,7 +856,6 @@ static vfs_node_t *exfs_op_lookup(vfs_node_t *dir, const char *name)
 
     return NULL;  /* not found */
 }
-
 
 static int64_t exfs_op_readdir(vfs_node_t *dir, uint64_t offset,
                                 void *buf, uint64_t max)
@@ -997,13 +918,12 @@ static vfs_node_t *exfs_op_create(vfs_node_t *dir, const char *name,
                 exfs_dirent_t *de = (exfs_dirent_t *)(dup_check_buf + off);
                 if (de->inode_num && de->name_len == (uint16_t)name_len &&
                     memcmp(de->name, name, name_len) == 0)
-                    return NULL; /* EEXIST */
+                    return NULL;
                 off += sizeof(exfs_dirent_t);
             }
         }
     }
 
-    /* Find free inode (skip 0 = root) */
     uint64_t free_ino = 0;
     for (uint64_t b = 0; b < (vol->sb.total_inodes / ipb) && !free_ino; b++) {
         if (!exfs_read_block(vol, vol->sb.inode_table_block + b, block_buf))
@@ -1017,24 +937,13 @@ static vfs_node_t *exfs_op_create(vfs_node_t *dir, const char *name,
     }
     if (!free_ino) return NULL;
 
-    /* Everything below (new inode, possibly a newly allocated dir
-     * block, and the dirent insertion) is one logical operation --
-     * journaled as a single transaction so a crash partway through
-     * never leaves e.g. a written inode with no dirent pointing at it
-     * yet visible, or vice versa, in a way that corrupts traversal. */
     exfs_journal_begin(vol);
 
-    /* Write new inode */
     exfs_inode_t new_inode;
     memset(&new_inode, 0, sizeof(new_inode));
     new_inode.mode        = (ftype == 1) ? 0755 : 0644;
     new_inode.creator_pid = 1;
-    /* Real owner, unlike creator_pid above (a pre-existing hardcoded
-     * placeholder, not this change's concern). g_current_proc is
-     * already correctly set to the calling process by the time this
-     * runs (vfs_create() -> here happens synchronously inside
-     * whatever syscall handler is servicing the calling process),
-     * same pattern vfs.c already uses for fd owner_pid. */
+
     new_inode.owner_uid = g_current_proc ? g_current_proc->uid : UID_ROOT;
     new_inode.group_gid = g_current_proc ? g_current_proc->gid : GID_ROOT;
     exfs_write_inode(vol, free_ino, &new_inode);
@@ -1072,7 +981,6 @@ static vfs_node_t *exfs_op_create(vfs_node_t *dir, const char *name,
     }
     if (!dir_block) { exfs_journal_commit(vol); return NULL; }
 
-    /* Find empty slot and write dirent */
     uint64_t off2 = 0;
     bool inserted = false;
     while (off2 + sizeof(exfs_dirent_t) <= EXFS_BLOCK_SIZE) {
@@ -1144,7 +1052,7 @@ static int exfs_op_symlink(vfs_node_t *dir, const char *name, const char *target
                 exfs_dirent_t *de = (exfs_dirent_t *)(dup_check_buf + off);
                 if (de->inode_num && de->name_len == (uint16_t)name_len &&
                     memcmp(de->name, name, name_len) == 0)
-                    return -1; /* EEXIST */
+                    return -1;
                 off += sizeof(exfs_dirent_t);
             }
         }
@@ -1241,8 +1149,6 @@ static int exfs_op_symlink(vfs_node_t *dir, const char *name, const char *target
     return inserted ? 0 : -1;
 }
 
-
-
 /*
  * exfs_op_unlink — remove a file from a directory.
  * Frees the file's direct blocks and (if present) its indirect block
@@ -1312,12 +1218,7 @@ static int exfs_op_unlink(vfs_node_t *dir, const char *name)
                     }
                     exfs_free_block(vol, cin.indirect);
                 }
-                /* double_indirect: free every leaf data block, then
-                 * every level-1 pointer block, then the level-1 table
-                 * itself. This was previously missing entirely — any
-                 * file that used double_indirect (unreachable before
-                 * this change added write support for it) would have
-                 * leaked its whole double-indirect subtree on unlink. */
+
                 if (cin.double_indirect) {
                     static uint8_t l1_buf[EXFS_BLOCK_SIZE];
                     if (exfs_read_block(vol, cin.double_indirect, l1_buf)) {
@@ -1411,12 +1312,6 @@ static int exfs_op_rmdir(vfs_node_t *dir, const char *name)
 
                 if (!exfs_dir_is_empty(vol, &cin)) return -2; /* not empty */
 
-                /* Same crash-safety reordering as exfs_op_unlink:
-                 * remove the dirent + zero the inode in one journaled
-                 * transaction FIRST, and only free the (now provably
-                 * unreachable) blocks after that commits. See the
-                 * comment in exfs_op_unlink for the failure mode this
-                 * avoids. */
                 exfs_journal_begin(vol);
 
                 exfs_inode_t blank;
@@ -1442,12 +1337,7 @@ static int exfs_op_rmdir(vfs_node_t *dir, const char *name)
                     }
                     exfs_free_block(vol, cin.indirect);
                 }
-                /* double_indirect: directories can now grow past 12
-                 * blocks the same way files do (see EXFS_MAX_DIR_BLOCKS
-                 * above), so a directory inode genuinely can have this
-                 * populated -- free every leaf pointer block, then the
-                 * level-1 table itself, same as exfs_op_unlink does
-                 * for files. */
+
                 if (cin.double_indirect) {
                     static uint8_t l1_buf[EXFS_BLOCK_SIZE];
                     if (exfs_read_block(vol, cin.double_indirect, l1_buf)) {
@@ -1501,12 +1391,7 @@ static int exfs_op_rename(vfs_node_t *old_dir, const char *old_name,
     /* Locate the source entry */
     exfs_inode_t *odin = &ond->inode;
     static uint8_t old_buf[EXFS_BLOCK_SIZE];
-    uint64_t src_phys_block = 0; /* physical block number, not a
-                                   * direct[] array index -- once
-                                   * directories can span indirect/
-                                   * double-indirect blocks (see
-                                   * EXFS_MAX_DIR_BLOCKS) there's no
-                                   * single array to index into. */
+    uint64_t src_phys_block = 0;
     uint64_t src_off      = 0;
     exfs_dirent_t src_de;
     bool found = false;
@@ -1531,7 +1416,7 @@ static int exfs_op_rename(vfs_node_t *old_dir, const char *old_name,
             off += sizeof(exfs_dirent_t);
         }
     }
-    if (!found) return -1; /* ENOENT */
+    if (!found) return -1;
 
     /* Bail out early (no-op success) if this is a rename onto the
      * exact same (dir, name) pair -- if we let it fall through, the
@@ -1541,12 +1426,6 @@ static int exfs_op_rename(vfs_node_t *old_dir, const char *old_name,
         memcmp(old_name, new_name, old_len) == 0)
         return 0;
 
-    /* If the destination name already exists: refuse for a directory,
-     * remove-then-continue for a file (matches POSIX rename()). Doing
-     * this lookup/unlink *before* opening our own journal transaction
-     * keeps it as its own independent, already-atomic operation
-     * (exfs_op_unlink journals itself) rather than nesting transactions
-     * (the journal is single-slot/single-transaction — see exfs.h). */
     vfs_node_t *existing = exfs_op_lookup(new_dir, new_name);
     if (existing) {
         bool is_dir = (existing->type == VFS_DIRECTORY);
@@ -1556,8 +1435,6 @@ static int exfs_op_rename(vfs_node_t *old_dir, const char *old_name,
         if (exfs_op_unlink(new_dir, new_name) != 0) return -1;
     }
 
-    /* Find an empty dirent slot in the destination directory. Read-only
-     * pass — nothing is mutated or staged yet. */
     exfs_inode_t *ndin = &nnd->inode;
     uint64_t dst_block = 0, dst_off = 0;
     bool      need_new_block = false;
@@ -1636,7 +1513,6 @@ static int exfs_op_rename(vfs_node_t *old_dir, const char *old_name,
     return 0;
 }
 
-
 static const vfs_ops_t g_exfs_ops = {
     .open   = exfs_op_open,
     .close  = exfs_op_close,
@@ -1653,14 +1529,6 @@ static const vfs_ops_t g_exfs_ops = {
     .chgrp   = exfs_op_chgrp,
 };
 
-
-
-
-
-
-/*  Mount   */
-
-
 vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
 {
     if (!dev || !dev->read_sector || !dev->write_sector) {
@@ -1674,15 +1542,9 @@ vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
     vol->dev          = dev;
     vol->dev_lba_base = lba_base;
 
-    /* Cache allocation failure is non-fatal — exfs_read_block/
-     * exfs_write_block both check vol->cache for NULL and just skip
-     * caching (falling back to always hitting disk) if it's not
-     * available, so a low-memory boot can still mount successfully,
-     * just without the speedup. */
     vol->cache = kzalloc(sizeof(exfs_cache_entry_t) * EXFS_CACHE_SIZE);
     vol->cache_next_evict = 0;
 
-    /* Read superblock */
     static uint8_t sb_buf[EXFS_BLOCK_SIZE];
     if (!exfs_read_block(vol, 0, sb_buf)) {
         kfree(vol);
@@ -1697,12 +1559,6 @@ vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
         return NULL;
     }
 
-    /* Allocate and load the in-memory block bitmap. Sized in whole
-     * EXFS_BLOCK_SIZE blocks (not just the minimal ceil(total_blocks/8)
-     * bytes a bit count would need) because flush_bitmap()/the load
-     * below do whole-block I/O across vol->sb.bitmap_size blocks --
-     * an allocation smaller than bitmap_size*EXFS_BLOCK_SIZE would
-     * let that read/write past the end of this buffer. */
     uint64_t bitmap_size = vol->sb.bitmap_size ? vol->sb.bitmap_size : 1;
     uint64_t bitmap_bytes = bitmap_size * EXFS_BLOCK_SIZE;
     vol->block_bitmap = kzalloc(bitmap_bytes);
@@ -1727,11 +1583,6 @@ vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
     for (uint64_t b = 0; b < vol->sb.data_start_block; b++)
         bitmap_set(vol, b);
 
-    /* Journal transaction staging buffer. Allocated separately from
-     * exfs_volume_t (see the struct comment in exfs.h) — failure here
-     * is non-fatal, same reasoning as the block cache above: every
-     * journal call site falls back to a direct (non-atomic) write when
-     * vol->jtxn_data is NULL, so a low-memory boot still mounts. */
     vol->jtxn_data = kzalloc(EXFS_JOURNAL_MAX_BLOCKS * EXFS_BLOCK_SIZE);
     vol->jtxn_active = false;
     vol->jtxn_count  = 0;
@@ -1746,7 +1597,6 @@ vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
     serial_printhex(vol->sb.free_blocks);
     serial_print("\n");
 
-    /* Build root vfs_node (inode 0 = root directory) */
     exfs_node_data_t *rnd = kzalloc(sizeof(exfs_node_data_t));
     if (!rnd) { kfree(vol); return NULL; }
 
@@ -1770,10 +1620,6 @@ vfs_node_t *exfs_mount(block_device_t *dev, uint32_t lba_base)
     serial_print("[ExFS] Root mounted\n");
     return root;
 }
-
-
-/*  Format  */
-
 
 bool exfs_format(block_device_t *dev, uint32_t lba_base, uint64_t total_blocks)
 {
@@ -1843,7 +1689,6 @@ bool exfs_format(block_device_t *dev, uint32_t lba_base, uint64_t total_blocks)
         return false;
     }
 
-    /* Zero inode table */
     for (uint64_t b = 0; b < inode_blocks; b++) {
         if (!exfs_write_block(&vol, inode_table_block + b, zero_block))
             return false;
@@ -1873,14 +1718,11 @@ bool exfs_format(block_device_t *dev, uint32_t lba_base, uint64_t total_blocks)
             return false;
     }
 
-    /* Zero the journal region (header block's magic == 0 means "no
-     * committed transaction to replay" — see exfs_journal_replay). */
     for (uint64_t b = 0; b < journal_size; b++) {
         if (!exfs_write_block(&vol, journal_block + b, zero_block))
             return false;
     }
 
-    /* Write root directory inode (inode 0) */
     exfs_inode_t root_inode;
     memset(&root_inode, 0, sizeof(root_inode));
     root_inode.size        = 0;

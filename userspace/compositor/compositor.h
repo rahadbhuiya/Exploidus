@@ -1,20 +1,4 @@
-/*
- * compositor.h — Exploidus Compositor Protocol
- *
- * Shared between /bin/compositor and every GUI app.
- * Apps include this header, use ipc_send() to register windows,
- * and draw into their SHM pixel buffer. The compositor blends
- * all buffers onto the physical framebuffer each frame.
- *
- * Protocol flow:
- *   1. App calls shm_create(w * h * 4)         → shm_id
- *   2. App calls shm_map(shm_id)               → pixel buffer VA
- *   3. App sends IPC_MSG_WIN_CREATE to COMPOSITOR_PID
- *   4. Compositor maps the same shm_id         → reads pixels
- *   5. App draws into its buffer, sends IPC_MSG_DAMAGE
- *   6. Compositor blends on next frame tick
- *   7. On close: IPC_MSG_WIN_DESTROY, shm_destroy
- */
+
 
 #pragma once
 
@@ -24,7 +8,6 @@
 #  include <stdint.h>
 #endif
 
-/*  Compositor PID lookup  */
 /*
  * compositor_pid() — read /tmp/compositor.pid at runtime.
  * Returns the compositor's PID, or 0 if not found.
@@ -46,13 +29,11 @@ static inline uint32_t compositor_pid(void)
 }
 #endif
 
-/*  Window flags  */
 #define WIN_FLAG_NONE       0x00
 #define WIN_FLAG_DECORATED  0x01   /* compositor draws title bar        */
 #define WIN_FLAG_TOPMOST    0x02   /* always on top                     */
 #define WIN_FLAG_NO_RESIZE  0x04   /* fixed size                        */
 
-/*  IPC message payloads  */
 /*
  * All payloads fit in ipc_msg_t.data[120].
  * msg.type is one of the IPC_MSG_WIN_* constants from syscall.h.
@@ -103,7 +84,6 @@ typedef struct __attribute__((packed)) {
     uint8_t  ascii;
 } key_msg_t;
 
-/*  Helper: send a win_create to the compositor  */
 #ifdef __EXPLOIDUS_USERSPACE__
 static inline int comp_win_create(uint32_t comp_pid,
                                    uint32_t shm_id,
@@ -150,4 +130,4 @@ static inline int comp_damage(uint32_t comp_pid,
     p->dx = dx; p->dy = dy; p->dw = dw; p->dh = dh;
     return (int)ipc_send(comp_pid, &msg);
 }
-#endif /* __EXPLOIDUS_USERSPACE__ */
+#endif 

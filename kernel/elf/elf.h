@@ -21,13 +21,6 @@
 #define PF_W            (1 << 1)
 #define PF_R            (1 << 2)
 
-/*
- * Dynamic section tags and RELA relocations -- just enough to
- * self-relocate a statically-linked PIE (built with -static-pie),
- * which only ever emits R_X86_64_RELATIVE entries (no external
- * symbols to resolve, since everything is linked into one image).
- * See apply_relocations() in elf.c.
- */
 #define DT_NULL         0
 #define DT_RELA         7
 #define DT_RELASZ       8
@@ -47,7 +40,6 @@ typedef struct __attribute__((packed)) {
     int64_t  r_addend;
 } elf64_rela_t;
 
-/*  ELF HEADER  */
 typedef struct __attribute__((packed)) {
     uint32_t magic;
     uint8_t  class;
@@ -74,7 +66,6 @@ typedef struct __attribute__((packed)) {
     uint16_t shstrndx;
 } elf64_hdr_t;
 
-/*  PROGRAM HEADER  */
 typedef struct __attribute__((packed)) {
     uint32_t type;
     uint32_t flags;
@@ -86,7 +77,6 @@ typedef struct __attribute__((packed)) {
     uint64_t align;
 } elf64_phdr_t;
 
-/*  API  */
 bool elf_load(const uint8_t *elf_data, uint64_t elf_size,
               uint64_t *pml4_phys,
               uint64_t *entry_out,

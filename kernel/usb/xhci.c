@@ -101,7 +101,6 @@ void xhci_init(void)
 
     g_cap_base = (volatile uint8_t *)(uintptr_t)bar0;
 
-    /* Read Capability Registers */
     uint8_t caplength = g_cap_base[XHCI_CAP_CAPLENGTH];
     uint16_t hciversion = *(volatile uint16_t *)(g_cap_base + XHCI_CAP_HCIVERSION);
     uint32_t hcsparams1 = xhci_read32(g_cap_base, XHCI_CAP_HCSPARAMS1);
@@ -127,7 +126,6 @@ void xhci_init(void)
     serial_print((hccparams1 & (1 << 2)) ? "64-byte" : "32-byte");
     serial_print("\n");
 
-    /* Step 1: Wait for Controller Ready (USBSTS.CNR == 0) */
     uint32_t timeout = 500000;
     while ((xhci_read32(g_op_base, XHCI_OP_USBSTS) & XHCI_STS_CNR) && --timeout) {
         __asm__ volatile ("pause");
@@ -136,7 +134,6 @@ void xhci_init(void)
         serial_print("[xHCI] Warning: Timeout waiting for Controller Ready (CNR=0).\n");
     }
 
-    /* Step 2: Halt controller if running */
     uint32_t usbcmd = xhci_read32(g_op_base, XHCI_OP_USBCMD);
     if (usbcmd & XHCI_CMD_RS) {
         xhci_write32(g_op_base, XHCI_OP_USBCMD, usbcmd & ~XHCI_CMD_RS);
@@ -146,7 +143,6 @@ void xhci_init(void)
         }
     }
 
-    /* Step 3: Issue Host Controller Reset (HCRST) */
     serial_print("[xHCI] Resetting Host Controller via USBCMD.HCRST...\n");
     xhci_write32(g_op_base, XHCI_OP_USBCMD, XHCI_CMD_HCRST);
     timeout = 1000000;
@@ -164,10 +160,8 @@ void xhci_init(void)
         __asm__ volatile ("pause");
     }
 
-    /* Step 4: Configure Max Device Slots Enabled */
     xhci_write32(g_op_base, XHCI_OP_CONFIG, g_max_slots);
 
-    /* Step 5: Allocate Device Context Base Address Array (DCBAA) */
     g_dcbaa_phys = pmm_alloc(ZONE_GREEN);
     if (!g_dcbaa_phys) {
         serial_print("[xHCI] Error: Out of physical memory for DCBAA.\n");
@@ -177,7 +171,6 @@ void xhci_init(void)
     memset(g_dcbaa, 0, 4096);
     xhci_write64(g_op_base, XHCI_OP_DCBAAP, g_dcbaa_phys);
 
-    /* Step 6: Allocate Command Ring */
     g_cmd_ring_phys = pmm_alloc(ZONE_GREEN);
     if (!g_cmd_ring_phys) {
         serial_print("[xHCI] Error: Out of physical memory for Command Ring.\n");
@@ -188,7 +181,6 @@ void xhci_init(void)
     g_cmd_ring_tail = 0;
     g_cmd_cycle_state = 1;
 
-    /* Initialize Link TRB at the end of ring pointing back to start */
     g_cmd_ring[XHCI_CMD_RING_TRB_COUNT - 1].parameter = g_cmd_ring_phys;
     g_cmd_ring[XHCI_CMD_RING_TRB_COUNT - 1].status = 0;
     g_cmd_ring[XHCI_CMD_RING_TRB_COUNT - 1].control = (XHCI_TRB_LINK << 10) | (1u << 1); /* Toggle Cycle bit */
@@ -196,7 +188,6 @@ void xhci_init(void)
     /* Program Command Ring Control Register (CRCR) with cycle state 1 */
     xhci_write64(g_op_base, XHCI_OP_CRCR, g_cmd_ring_phys | 1u);
 
-    /* Step 7: Power up root hub ports */
     for (uint32_t i = 0; i < g_max_ports; i++) {
         uint32_t port_reg = XHCI_OP_PORTSC_BASE + (i * 0x10);
         uint32_t val = xhci_read32(g_op_base, port_reg);
@@ -207,7 +198,6 @@ void xhci_init(void)
         }
     }
 
-    /* Step 8: Start Host Controller (USBCMD.RS = 1) */
     serial_print("[xHCI] Starting Host Controller execution engine (USBCMD.RS=1)...\n");
     xhci_write32(g_op_base, XHCI_OP_USBCMD, XHCI_CMD_RS);
     timeout = 500000;
@@ -223,7 +213,6 @@ void xhci_init(void)
         __asm__ volatile ("pause");
     }
 
-    /* Step 9: Enumerate and probe root hub ports */
     g_connected_devs = 0;
     for (uint32_t i = 0; i < g_max_ports; i++) {
         uint32_t port_reg = XHCI_OP_PORTSC_BASE + (i * 0x10);

@@ -16,16 +16,6 @@ extern void tcp_input(netif_t *iface, netbuf_t *buf,
 extern void udp_input(netif_t *iface, netbuf_t *buf,
                       ip4_t src, ip4_t dst);
 
-
-/*  IP fragment reassembly                                              */
-/*                                                                       */
-/*  RFC 791 §3.2. Each slot holds one partially-reassembled datagram.  */
-/*  Key: (src, dst, proto, id).  Payload max: 65535 bytes.            */
-/*  Slots are purged immediately upon completion.                       */
-/*  Stale slots (no last-fragment arrived) are silently dropped when   */
-/*  a new datagram needs the slot (LRU-replace).                       */
-
-
 #define FRAG_MAX_SLOTS    4
 #define FRAG_MAX_PAYLOAD  65535
 
@@ -34,7 +24,7 @@ typedef struct {
     uint8_t  proto;
     uint16_t ip_id;
     uint8_t *buf;         /* kmalloc'd reassembly buffer */
-    uint16_t total_len;   /* set when MF=0 fragment arrives */
+    uint16_t total_len;
     uint16_t filled;      /* bytes we've deposited so far */
     bool     have_last;   /* did we receive the last fragment? */
     bool     active;
@@ -64,7 +54,7 @@ static frag_slot_t *frag_find(ip4_t src, ip4_t dst,
 static frag_slot_t *frag_alloc(ip4_t src, ip4_t dst,
                                 uint8_t proto, uint16_t id)
 {
-    /* Find a free slot first */
+
     for (int i = 0; i < FRAG_MAX_SLOTS; i++) {
         if (!g_frags[i].active) {
             g_frags[i].active = true;
@@ -224,11 +214,9 @@ void ip4_input(netif_t *iface, netbuf_t *buf)
                                        &reassembled, &full_len);
         if (!complete) return;   /* waiting for more fragments */
 
-        /* Build a temporary netbuf from the reassembled payload */
         netbuf_t *rbuf = netbuf_alloc();
         if (!rbuf) { kfree(reassembled); return; }
 
-        /* Copy reassembled payload into netbuf (capped at netbuf capacity) */
         uint16_t copy_len = full_len;
         if (copy_len > (uint16_t)(NETBUF_CAP - NETBUF_HEADROOM))
             copy_len = (uint16_t)(NETBUF_CAP - NETBUF_HEADROOM);

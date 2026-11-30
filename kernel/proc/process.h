@@ -2,12 +2,13 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "../cap/capability.h"
-#include "../ipc/ipc.h"     /* ipc_state_t */
-#include "../arch/x86_64/idt.h" /* interrupt_frame_t, for sig_saved_frame */
+#include "../ipc/ipc.h"
+#include "../arch/x86_64/idt.h"
 
 #define MAX_PROCESSES     256
 #define MAX_CAPS_PER_PROC 64
-#define KERNEL_STACK_SIZE (16 * 1024)  /* 16 KiB per process kernel stack */
+#define KERNEL_STACK_SIZE (16 * 1024)
+#define EXPLOIDUS_NSIG    32
 
 typedef enum {
     PROC_UNUSED    = 0,
@@ -42,7 +43,7 @@ typedef struct {
     uint64_t rbp;
     uint64_t rsp;
     uint64_t rip;
-} cpu_context_t;  /* 64 bytes total */
+} cpu_context_t;
 
 /*
  * process_t byte layout (entry.asm hardcodes offset 96 for kernel_stack_top):
@@ -68,19 +69,17 @@ typedef struct process {
     uint64_t       ticks_used;
     int            exit_code;
 
-    /* mmap region grows down from this address */
     uint64_t       mmap_top;
 
-    /* non-zero when blocked in waitpid() */
     uint32_t       blocked_on_pid;
-    uint64_t       wake_tick;      /* for sleep — unblock when uptime >= wake_tick */
+    uint64_t       wake_tick;
 
     uint64_t       user_entry;
     uint64_t       user_stack_top;
     struct process *sched_next;
 
     /* GUI / IPC — added after sched_next so all prior offsets are unchanged */
-    ipc_state_t   *ipc;            /* per-process IPC inbox, alloc'd at create */
+    ipc_state_t   *ipc;
 
     /* Thread-local storage base (x86-64 FS segment base). Restored by
      * the scheduler on every context switch via wrmsr so ported
@@ -97,7 +96,7 @@ typedef struct process {
     /* Registered signal handlers (userspace addresses), indexed by
      * signal number — see kernel/arch/x86_64/idt.c for delivery.
      * 0 = no handler registered (default action: kill the process). */
-    uint64_t       sig_handlers[16];
+    uint64_t       sig_handlers[EXPLOIDUS_NSIG];
 
     /* Signal-resume state (see kernel/arch/x86_64/idt.c delivery and
      * sys_sigreturn() in kernel/syscall/table.c). Only one saved
@@ -109,33 +108,20 @@ typedef struct process {
     bool               sig_in_progress;
     interrupt_frame_t  sig_saved_frame;
 
-    /* Signals set by kill() targeting this process (bit i = signal i
-     * pending), delivered the next time this process is about to
-     * resume in userspace -- see deliver_pending_signal() in
-     * kernel/arch/x86_64/idt.c and sys_kill() in
-     * kernel/syscall/table.c. */
     uint32_t           pending_signals;
 
-    /* Register state a freshly-forked child should resume userspace
-     * with (identical to the parent's at the moment of fork(), except
-     * rax = 0). Set by sys_fork_impl() in kernel/proc/fork_exec.c,
-     * consumed once by fork_child_entry() the first time the
-     * scheduler runs this process. */
     interrupt_frame_t  fork_frame;
 
-    /*
- * permission checks (see vfs_open() in kernel/fs/vfs/vfs.c); every
- * other process defaults to UID_ROOT too until something calls
- * sys_setuid() -- there is no login/auth mechanism yet, so this
- * isn't a real multi-user system. It's the minimal identity
- */
     uint32_t           uid;
-    /* Group ID -- see sys_setgid()'s comment in kernel/syscall/table.c
-     * for what this is and isn't (not a real login/group-membership
-     * system). Inherited from parent exactly like uid; defaults to
-     * GID_ROOT for the first process (no parent). Appended last, same
-     * reasoning as uid above. */
+
     uint32_t           gid;
+
+    bool               is_thread;
+    uint32_t           tgid;
+    uint64_t           thread_entry;
+    uint64_t           thread_arg;
+    uint32_t           sig_mask;
+    uint32_t           sig_saved_mask;
 } process_t;
 
 #define UID_ROOT         0
@@ -152,7 +138,6 @@ bool       proc_add_cap(uint32_t pid, cap_token_t token,
 
 const process_t *proc_get_table(uint32_t *count_out);
 
-/* Currently running process */
 extern process_t *g_current_proc;
 
 /*

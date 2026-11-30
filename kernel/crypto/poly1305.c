@@ -57,7 +57,6 @@ poly1305_auth(uint8_t out[POLY1305_TAGLEN], const uint8_t *m, size_t inlen,
     s3 = r3 * 5;
     s4 = r4 * 5;
 
-    /* init state */
     h0 = 0; h1 = 0; h2 = 0; h3 = 0; h4 = 0;
 
     /* full blocks */

@@ -22,7 +22,6 @@ int main(void)
 {
     println("=== Exploidus HTTP Test Client ===");
 
-    /* Get path from argv - for now hardcode check via uptime trick */
     /* Since we don't have argc/argv, use a simple approach */
     const char *path = "/huddlecluster";  /* change as needed */
 
@@ -54,7 +53,6 @@ int main(void)
     int sent = xsend(null_cap, fd, req, (uint16_t)i);
     print("Sent "); print_int(sent); println(" bytes");
 
-    /* Read response */
     println("--- Response ---");
     static char buf[512];
     int total = 0;

@@ -30,9 +30,6 @@ static uint32_t tcp_rand32(void)
     return s_ctr;
 }
 
-
-/*  Internal helpers  */
-
 static tcp_conn_t *conn_alloc(void)
 {
     for (int i = 0; i < MAX_TCP_CONNS; i++) {
@@ -88,10 +85,6 @@ static void rx_push(tcp_conn_t *c, const uint8_t *data, uint16_t len)
     c->rcv_wnd = TCP_BUF_SIZE - rx_available(c);
 }
 
-
-/*  Send a TCP segment      */
-
-
 static bool tcp_send_segment(netif_t *iface, tcp_conn_t *conn,
                               uint8_t flags,
                               const void *data, uint16_t data_len)
@@ -99,14 +92,8 @@ static bool tcp_send_segment(netif_t *iface, tcp_conn_t *conn,
     netbuf_t *buf = netbuf_alloc();
     if (!buf) return false;
 
-    /* Copy payload */
     if (data && data_len) {
-        /*
- * BUG FIX (the actual root cause of the crash the
- * netbuf-pool-race fix above didn't actually explain):
- * buf->data starts at _storage + NETBUF_HEADROOM, so the
- * real payload capacity from there to the end of _storage is
- */
+
         if (data_len > NETBUF_CAP - NETBUF_HEADROOM) {
             serial_print("[TCP] send_segment: data_len exceeds netbuf "
                          "payload capacity, refusing (would overflow "
@@ -120,17 +107,16 @@ static bool tcp_send_segment(netif_t *iface, tcp_conn_t *conn,
         buf->len = 0;
     }
 
-    /* Build TCP options into a local buffer, then push once */
     uint8_t opt_len = 0;
 
     if (flags & TCP_SYN) {
         /* Push 16 bytes: MSS(4)+NOP+NOP+TS(10) */
         uint8_t full_opt[16];
-        /* MSS */
+
         full_opt[0] = 2;  full_opt[1] = 4;
         full_opt[2] = (1460 >> 8) & 0xFF;
         full_opt[3] = 1460 & 0xFF;
-        /* NOP NOP */
+
         full_opt[4] = 1; full_opt[5] = 1;
         /* TS */
         uint32_t tsval = (uint32_t)g_uptime_ticks;
@@ -178,9 +164,6 @@ static bool tcp_send_segment(netif_t *iface, tcp_conn_t *conn,
     return ok;
 }
 
-
-/*  tcp_flush_pending_synacks — called from arp_input after ARP reply  */
-
 void tcp_flush_pending_synacks(netif_t *iface, ip4_t resolved_ip)
 {
     for (int i = 0; i < MAX_TCP_CONNS; i++) {
@@ -195,19 +178,11 @@ void tcp_flush_pending_synacks(netif_t *iface, ip4_t resolved_ip)
     }
 }
 
-
-/*  tcp_init   */
-
-
 void tcp_init(void)
 {
     memset(g_conns, 0, sizeof(g_conns));
     g_iss = tcp_rand32();  /* randomise initial sequence number */
 }
-
-
-/*  tcp_input — receive a segment from the IP layer     */
-
 
 void tcp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
 {
@@ -243,11 +218,10 @@ void tcp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
     const uint8_t *payload     = buf->data + hdr_len;
     uint16_t       payload_len = (uint16_t)(buf->len - hdr_len);
 
-    /* Find existing connection */
     tcp_conn_t *conn = conn_find(src, src_port, dst_port);
 
     if (!conn) {
-        /* Check for a listener on this port */
+
         tcp_conn_t *listener = listener_find(dst_port);
         if (!listener || !(flags & TCP_SYN)) {
             return; /* silently drop */
@@ -260,8 +234,8 @@ void tcp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
             const uint8_t *op = buf->data + TCP_HDR_LEN;
             const uint8_t *op_end = buf->data + hdr_len;
             while (op < op_end) {
-                if (op[0] == 0) break;          /* EOL */
-                if (op[0] == 1) { op++; continue; } /* NOP */
+                if (op[0] == 0) break;
+                if (op[0] == 1) { op++; continue; }
                 if (op + 1 >= op_end) break;
                 uint8_t olen = op[1];
                 if (olen < 2 || op + olen > op_end) break;
@@ -303,7 +277,6 @@ void tcp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
         return;
     }
 
-    /* Update peer window */
     conn->snd_wnd = ntohs(hdr->window);
 
     switch (conn->state) {
@@ -397,9 +370,7 @@ void tcp_input(netif_t *iface, netbuf_t *buf, ip4_t src, ip4_t dst)
     }
 }
 
-
 /*  Public API */
-
 
 tcp_conn_t *tcp_connect(netif_t *iface, ip4_t dst_ip,
                          uint16_t dst_port, uint16_t src_port)
@@ -449,7 +420,7 @@ tcp_conn_t *tcp_listen(uint16_t port)
 tcp_conn_t *tcp_accept(tcp_conn_t *listener)
 {
     if (!listener || listener->state != TCP_LISTEN) return NULL;
-    /* Search chain for ESTABLISHED or CLOSE_WAIT connection */
+
     tcp_conn_t *prev = NULL;
     tcp_conn_t *conn = listener->next;
     while (conn) {
@@ -541,8 +512,6 @@ bool tcp_is_connected(tcp_conn_t *conn)
 {
     return conn && conn->state == TCP_ESTABLISHED;
 }
-
-/*  Loopback support  */
 
 tcp_conn_t *tcp_listen_find(uint16_t port)
 {

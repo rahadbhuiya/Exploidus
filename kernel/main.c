@@ -49,8 +49,6 @@ void stack_protector_init(void);
 
 extern process_t *g_current_proc;
 
-/*  Multiboot2 memory map & firmware parser  */
-
 static uint64_t g_efi_system_table = 0;
 static bool g_booted_uefi = false;
 
@@ -115,8 +113,6 @@ static void parse_framebuffer(uint64_t mb_info_phys)
         ptr += MB2_ALIGN(tag->size);
     }
 }
-
-/*  Multiboot2 module parser (for Live ramdisk)  */
 
 static void parse_modules(uint64_t mb_info_phys, uint64_t *out_start, uint64_t *out_size)
 {
@@ -201,14 +197,8 @@ static void parse_memory_map(uint64_t mb_info_phys, uint64_t reserved_limit,
     }
 }
 
-
-/*  Kernel heap   */
-
 #define HEAP_SIZE (16 * 1024 * 1024)
 static uint8_t g_kernel_heap[HEAP_SIZE] __attribute__((aligned(4096)));
-
-
-/*  PIT 100 Hz   */
 
 #define PIT_CMD  0x43
 #define PIT_CH0  0x40
@@ -238,25 +228,15 @@ static void pit_init(void)
     irq_register(0, timer_irq_handler);
 }
 
-
-/*  Forward declarations  */
-
 extern void keyboard_init(void);
 extern void mouse_init(void);
 extern void jump_to_userspace(uint64_t entry, uint64_t stack, uint64_t pml4);
 
-
-/*  Shell blob symbols (objcopy)  */
-
 extern uint8_t _binary_build_userspace_shell_exploish_elf_start[] __attribute__((weak));
 extern uint8_t _binary_build_userspace_shell_exploish_elf_end[]   __attribute__((weak));
 
-/*  Init blob symbols (objcopy)  */
 extern uint8_t _binary_build_userspace_bin_init_elf_start[] __attribute__((weak));
 extern uint8_t _binary_build_userspace_bin_init_elf_end[]   __attribute__((weak));
-
-
-/*  kprint   */
 
 static void kprint(const char *s)
 {
@@ -264,16 +244,9 @@ static void kprint(const char *s)
     serial_print(s);
 }
 
-
-/*  kernel_main  */
-
 void kernel_main(uint64_t mb_magic, uint64_t mb_info_phys)
 {
-    /* As early as possible: replace the fixed startup canary
-     * placeholder with a real RDRAND-sourced one. Everything before
-     * this point (basically nothing -- this is the first statement)
-     * runs under the weaker placeholder; see
-     * kernel/arch/x86_64/stack_protector.c for the full reasoning. */
+
     stack_protector_init();
 
     serial_init();

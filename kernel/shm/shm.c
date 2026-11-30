@@ -8,12 +8,8 @@
 #include "../proc/process.h"
 #include "../drivers/serial.h"
 
-/*  region table  */
-
 static shm_region_t g_regions[SHM_MAX_REGIONS];
 static uint32_t     g_next_id = 1;   /* IDs start at 1; 0 means "invalid" */
-
-/*  init  */
 
 void shm_init(void)
 {
@@ -23,8 +19,6 @@ void shm_init(void)
     }
     serial_print("[SHM ] Shared memory subsystem ready\n");
 }
-
-/*  helpers  */
 
 static shm_region_t *find_free_slot(void)
 {
@@ -41,8 +35,6 @@ shm_region_t *shm_get(uint32_t id)
             return &g_regions[i];
     return NULL;
 }
-
-/*  shm_create  */
 
 uint32_t shm_create(uint32_t owner_pid, uint64_t size)
 {
@@ -61,7 +53,6 @@ uint32_t shm_create(uint32_t owner_pid, uint64_t size)
         return 0;
     }
 
-    /* Allocate physical pages */
     for (uint32_t i = 0; i < pages; i++) {
         uint64_t phys = pmm_alloc(ZONE_RED);
         if (!phys) {
@@ -89,8 +80,6 @@ uint32_t shm_create(uint32_t owner_pid, uint64_t size)
 
     return r->id;
 }
-
-/*  shm_map  */
 
 uint64_t shm_map(uint32_t shm_id, uint32_t pid)
 {
@@ -135,8 +124,6 @@ uint64_t shm_map(uint32_t shm_id, uint32_t pid)
     return virt;
 }
 
-/*  shm_unmap  */
-
 void shm_unmap(uint64_t va, uint64_t size, uint32_t pid)
 {
     if (!va || !size) return;
@@ -151,7 +138,6 @@ void shm_unmap(uint64_t va, uint64_t size, uint32_t pid)
     for (uint64_t i = 0; i < pages; i++)
         vmm_unmap_into(proc->cr3, va + i * SHM_PAGE_SIZE);
 
-    /* Decrement map_count for the matching region */
     for (int i = 0; i < SHM_MAX_REGIONS; i++) {
         shm_region_t *r = &g_regions[i];
         if (!r->valid) continue;
@@ -163,8 +149,6 @@ void shm_unmap(uint64_t va, uint64_t size, uint32_t pid)
         }
     }
 }
-
-/*  shm_destroy  */
 
 int shm_destroy(uint32_t shm_id, uint32_t caller_pid)
 {
@@ -180,7 +164,6 @@ int shm_destroy(uint32_t shm_id, uint32_t caller_pid)
         return -1;
     }
 
-    /* Free physical pages */
     for (uint32_t i = 0; i < r->page_count; i++)
         pmm_free(r->phys_pages[i]);
 

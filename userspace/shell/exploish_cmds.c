@@ -25,7 +25,6 @@ static void _abs(const char *path, char *out, int max) {
     char tmp[256];
     int i = 0;
 
-    /* Build full path */
     if (path[0] == '/') {
         /* absolute */
         while (*path && i < 255) tmp[i++] = *path++;
@@ -53,7 +52,6 @@ static void _abs(const char *path, char *out, int max) {
         while (*p == '/') p++;
         if (!*p) break;
 
-        /* read component */
         char comp[128];
         int ci = 0;
         while (*p && *p != '/') comp[ci++] = *p++;
@@ -125,27 +123,6 @@ void cmd_ext_rm(const char *path) {
     if (r != 0) { puts("rm: failed: "); _println(ap); }
 }
 
-/*
- * crashtest <1|2|3|4> -- TEST ONLY. Arms a deterministic crash inside
- * the next ExFS journal commit (see SYS_DEBUG_EXFS_CRASH), then
- * triggers the filesystem operation that hits it. The VM halts
- * (triple-faults) right there -- QEMU should reset. On reboot, check
- * the boot log for "[ExFS] Journal: replaying..." (point 2 should
- * show it; points 1 and 3 should NOT), then `ls /crashtest_probe` to
- * confirm the filesystem is in a sane state either way.
- *
- * Points 1-3 test create()'s journal commit (file absent for point 1,
- * present for points 2 and 3 -- never a corrupted/partial entry).
- *
- * Point 4 is different: it tests exfs_op_unlink()'s block-freeing
- * reordering (see the comment in exfs_op_unlink() in exfs.c) --
- * crashes right after the dirent-removal+inode-zeroing transaction
- * commits, before the file's now-unreferenced blocks are freed.
- * Expect: /crashtest_probe is gone (the delete itself was durable),
- * but `python3 tools/fsck.py build/disk.img` should report a leaked
- * block -- that's the correct, acceptable outcome (a leak, fixable
- * with `--fix`), not corruption.
- */
 void cmd_ext_crashtest(const char *args)
 {
     const char *p = _skip(args);
@@ -163,17 +140,7 @@ void cmd_ext_crashtest(const char *args)
     _println("Arming crash test -- the VM will halt in a moment.");
 
     if (point == 4) {
-        /* Point 4 needs a file that actually has at least one
-         * allocated data block, so unlink() has something to free
-         * (and therefore something to potentially leak if the crash
-         * lands where this test aims it). fs_create() alone makes an
-         * empty file with no blocks at all -- deleting that can't
-         * demonstrate anything about the block-freeing reorder, since
-         * there'd be nothing to free either way. Write a byte to
-         * force one direct-block allocation first (unarmed). If the
-         * file already exists from an earlier run, both calls below
-         * just fail harmlessly and the pre-existing one (which does
-         * have a block, from its own earlier write) is used instead. */
+
         int fd = fs_create("/crashtest_probe", 0);
         if (fd >= 0) {
             write(fd, "x", 1);
@@ -196,19 +163,6 @@ void cmd_ext_crashtest(const char *args)
     if (fd >= 0) close(fd); /* only reached if point was out of range */
 }
 
-/*
- * mkmanyfiles <dir> <count> -- TEST ONLY. Creates <count> empty files
- * named f0, f1, ... f<count-1> inside <dir>, entirely in-kernel/in-
- * process (no external interpreter, no scripting) -- built to test
- * ExFS directory growth past EXFS_MAX_DIR_BLOCKS' old 12-direct-block
- * cap (~180 entries) without depending on Lua (which has an unrelated
- * crash on this kernel unconnected to any of this -- same fault
- * address regardless of script content, so it's something in Lua's
- * own ELF-load/startup path, not a filesystem issue). Prints progress
- * every 25 files so a hang is visible rather than a silent wait, and
- * stops with a clear message on the first failure instead of
- * plowing through further errors.
- */
 void cmd_ext_mkmanyfiles(const char *args)
 {
     const char *p = _skip(args);
@@ -245,7 +199,7 @@ void cmd_ext_mkmanyfiles(const char *args)
 
         int fd = fs_create(path, 0);
         if (fd < 0) {
-            puts("mkmanyfiles: failed at file #"); 
+            puts("mkmanyfiles: failed at file #");
             /* simple positive-int print since there's no itoa-print
              * helper visible in this file */
             {
@@ -271,13 +225,6 @@ void cmd_ext_mkmanyfiles(const char *args)
     _println("mkmanyfiles: done");
 }
 
-/*
- * ln <target> <linkpath> -- create a symlink named <linkpath> whose
- * content is the literal string <target> (not validated or resolved
- * at creation time -- a dangling or, currently, relative target is
- * not an error here; relative targets just won't be followable, see
- * the comment in vfs_lookup_impl() in vfs.c).
- */
 void cmd_ext_ln(const char *args)
 {
     const char *p = _skip(args);
@@ -350,19 +297,6 @@ void cmd_ext_chgrp(const char *args)
     }
 }
 
-/*
- * corrupttest -- TEST ONLY. Creates a file, writes real content to it
- * (so it gets a real, non-zero whole-file BLAKE3 hash -- see
- * exfs_op_write() in exfs.c), corrupts its first data block directly
- * on disk (bypassing the normal write path entirely, so the stored
- * hash is left stale -- simulates genuine silent corruption, not a
- * legitimate write), then opens it again. Prints what happened;
- * the actual pass/fail signal is the
- * "[ExFS] INTEGRITY WARNING: ... possible silent corruption" line
- * this should print to the boot/serial log during that final open --
- * check for it there, this command doesn't have a way to read the
- * kernel's own serial output back.
- */
 void cmd_ext_corrupttest(const char *args)
 {
     (void)args;
@@ -633,13 +567,7 @@ void cmd_ext_xxd(const char *path) {
     }
     close(fd);
 }
-/*
- *  New Unix-style commands
- *  All use only Exploidus syscall wrappers -- no Linux libc dependency.
- * ==========================================================================
- */
 
-/*  cat  */
 void cmd_ext_cat(const char *path)
 {
     if (!path || !*path) { _println("cat: missing file"); return; }
@@ -653,7 +581,6 @@ void cmd_ext_cat(const char *path)
     close(fd);
 }
 
-/*  touch  */
 void cmd_ext_touch(const char *path)
 {
     if (!path || !*path) { _println("touch: missing file"); return; }
@@ -665,7 +592,6 @@ void cmd_ext_touch(const char *path)
     else { puts("touch: cannot create: "); _println(ap); }
 }
 
-/*  cp  */
 void cmd_ext_cp(const char *args)
 {
     /* cp <src> <dst> */
@@ -695,7 +621,6 @@ void cmd_ext_cp(const char *args)
     close(fdin); close(fdout);
 }
 
-/*  mv  */
 void cmd_ext_mv(const char *args)
 {
     const char *p = _skip(args);
@@ -712,25 +637,12 @@ void cmd_ext_mv(const char *args)
     char asrc[256], adst[256];
     _abs(src, asrc, 256); _abs(dst, adst, 256);
 
-    /* "mv <src> <dir>/" convenience: a destination ending in '/' means
-     * "into this directory, keeping the source's own name" -- same as
-     * real mv(1). Checked on the *raw, pre-_abs()* dst: _abs() is a
-     * general path normalizer that always strips a trailing slash
-     * while resolving the path (same as any "/dir2/" -> "/dir2"
-     * normalization), so by the time `adst` exists the trailing slash
-     * this check needs is already gone -- checking `adst` here (an
-     * earlier version of this did exactly that) means the check can
-     * never fire. The rename() syscall itself still requires the
-     * exact destination path (real rename(2) works the same way;
-     * this basename-append is a shell-level convenience, not a
-     * kernel feature), so it's resolved here before calling it.
-     */
     int dst_raw_len = 0;
     while (dst[dst_raw_len]) dst_raw_len++;
     if (dst_raw_len > 0 && dst[dst_raw_len - 1] == '/') {
         int adst_len = 0;
         while (adst[adst_len]) adst_len++;
-        /* find src's basename (text after its last '/') */
+
         int last_slash = -1;
         for (int j = 0; asrc[j]; j++) if (asrc[j] == '/') last_slash = j;
         const char *base = (last_slash >= 0) ? asrc + last_slash + 1 : asrc;
@@ -743,20 +655,11 @@ void cmd_ext_mv(const char *args)
         adst[k] = 0;
     }
 
-    /* Used to be implemented as cp-then-unlink (a full read+write copy
-     * followed by removing the source). Now that ExFS supports a real
-     * rename(), use that instead: it's a single atomic (journaled)
-     * directory-entry move rather than a byte-for-byte copy, so it's
-     * both faster (no data ever moves) and safe against a crash
-     * midway leaving both a partial destination and a deleted
-     * source -- the old cp+unlink approach had exactly that failure
-     * window. */
     if (__sys_rename(asrc, adst) != 0) {
         puts("mv: failed: "); puts(asrc); puts(" -> "); _println(adst);
     }
 }
 
-/*  tail  */
 /* Simple tail: reads up to 4KB from end of file, prints last N lines    */
 void cmd_ext_tail(const char *args)
 {
@@ -776,7 +679,6 @@ void cmd_ext_tail(const char *args)
     int fd = open(ap, O_RDONLY);
     if (fd < 0) { puts("tail: cannot open: "); _println(ap); return; }
 
-    /* Read last 4KB */
     static char tbuf[4096];
     int64_t total = 0, n;
     while ((n = read(fd, tbuf + total,
@@ -797,8 +699,6 @@ void cmd_ext_tail(const char *args)
     write(STDOUT_FILENO, tbuf + start, (size_t)(total - start));
 }
 
-/*  find  */
-/* find <dir> [-name <pattern>]  — simple recursive listing              */
 static int _str_match(const char *pat, const char *str)
 {
     /* Very minimal glob: only * wildcard */
@@ -876,7 +776,6 @@ void cmd_ext_find(const char *args)
     _find_dir(dir, (*pat ? pat : (const char *)0), 0);
 }
 
-/*  sed  */
 /* sed s/old/new/  <file>  — single substitution per line               */
 void cmd_ext_sed(const char *args)
 {
@@ -910,7 +809,7 @@ void cmd_ext_sed(const char *args)
     while (read(fd, &ch, 1) == 1) {
         if (ch == '\n' || li >= 1023) {
             line[li] = 0;
-            /* Search and replace in line */
+
             char out[1024]; int oo = 0;
             char *lp = line;
             while (*lp) {
@@ -941,7 +840,6 @@ void cmd_ext_sed(const char *args)
     close(fd);
 }
 
-/*  chmod  */
 /* ExFS doesn't have Unix permissions yet — stub that confirms the call  */
 void cmd_ext_chmod(const char *args)
 {
@@ -956,7 +854,6 @@ void cmd_ext_chmod(const char *args)
     (void)p;
 }
 
-/*  env  */
 void cmd_ext_env(void)
 {
     /* Exploidus has no env vars yet — print minimal POSIX-like set */
@@ -967,14 +864,12 @@ void cmd_ext_env(void)
     _println("USER=root");
 }
 
-/*  clear  */
 void cmd_ext_clear(void)
 {
     /* ANSI clear screen + cursor home */
     puts("\033[2J\033[H");
 }
 
-/*  tee  */
 /* tee <file>  — reads stdin, writes to file AND stdout                  */
 void cmd_ext_tee(const char *path)
 {
@@ -992,7 +887,6 @@ void cmd_ext_tee(const char *path)
     close(fd);
 }
 
-/*  cmp  */
 /* cmp <file1> <file2>  — byte-by-byte comparison                        */
 void cmd_ext_cmp(const char *args)
 {

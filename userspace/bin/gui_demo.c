@@ -1,14 +1,4 @@
-/*
- * gui_demo.c -- Exploidus GUI Widget Toolkit showcase
- *
- * Opens a window via the compositor and builds its UI entirely out
- * of gui_widgets.h (button, label, checkbox, textbox) instead of
- * hand-rolled rect/text calls -- this is both a demo app and the
- * reference example for how to use the widget toolkit.
- *
- * Compile with SHELL_CFLAGS, link with fixed.ld.
- * Spawn from init or exploish: spawn("/bin/gui_demo")
- */
+
 
 /* __EXPLOIDUS_USERSPACE__ defined by -D flag in SHELL_CFLAGS */
 #include "../libc/syscall.h"
@@ -28,8 +18,6 @@ static gui_checkbox_t g_check    = { .x = 20, .y = 178, .label = "Enable widget 
 static gui_textbox_t  g_textbox  = { .x = 20, .y = 130, .w = WIN_W - 40, .h = 28 };
 static int             g_textbox_focused = 0;
 static int             g_click_count = 0;
-
-/*  render the window contents using gui_widgets.h  */
 
 static void render(void)
 {
@@ -73,8 +61,6 @@ static void render(void)
     gui_fill_rect(g_buf, WIN_W, WIN_H, 0, WIN_H - 1, WIN_W, 1, GUI_COL_BORDER);
 }
 
-/*  main  */
-
 void main(void)
 {
     /* 0. Find compositor PID */
@@ -89,14 +75,12 @@ void main(void)
         exit(1);
     }
 
-    /* 1. Create SHM pixel buffer */
     uint32_t shm_id = shm_create((uint64_t)(WIN_W * WIN_H * 4));
     if (!shm_id) {
         write(1, "gui_demo: shm_create failed\n", 28);
         exit(1);
     }
 
-    /* 2. Map SHM into our address space -- use it directly as pixel buffer */
     uint32_t *mapped = (uint32_t *)shm_map(shm_id);
     if (!mapped) {
         write(1, "gui_demo: shm_map failed\n", 25);
@@ -104,10 +88,8 @@ void main(void)
     }
     g_buf = mapped;
 
-    /* 3. Initial render directly into SHM */
     render();
 
-    /* 4. Register window with compositor */
     int32_t wx = 80, wy = 80;
     if (comp_win_create(comp_pid, shm_id, wx, wy, WIN_W, WIN_H,
                         WIN_FLAG_DECORATED,
@@ -118,7 +100,6 @@ void main(void)
 
     comp_damage(comp_pid, shm_id, 0, 0, WIN_W, WIN_H);
 
-    /* 5. Event loop */
     ipc_msg_t msg;
     for (;;) {
         ipc_recv(&msg);   /* blocking -- sleep until event */

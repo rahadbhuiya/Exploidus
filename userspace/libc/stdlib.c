@@ -22,7 +22,6 @@ int atoi(const char *s)  { return (int)strtol(s, (char **)0, 10); }
 long atol(const char *s) { return strtol(s, (char **)0, 10); }
 long long atoll(const char *s) { return strtoll(s, (char **)0, 10); }
 
-/*  qsort (insertion sort — simple, no stack overflow)  */
 void qsort(void *base, size_t nmemb, size_t size,
            int (*cmp)(const void *, const void *))
 {
@@ -56,7 +55,6 @@ void *bsearch(const void *key, const void *base, size_t nmemb,
     return (void *)0;
 }
 
-/*  rand (xorshift64)  */
 static uint64_t g_rand_state = 0xdeadbeefcafe1234ULL;
 
 void srand(unsigned int seed)
@@ -73,7 +71,6 @@ int rand(void)
     return (int)(g_rand_state & (uint64_t)RAND_MAX);
 }
 
-/*  getenv (no environment support yet — always NULL)  */
 char *getenv(const char *name)
 {
     (void)name;
@@ -83,14 +80,6 @@ char *getenv(const char *name)
 int  abs(int n)  { return n < 0 ? -n : n; }
 long labs(long n){ return n < 0 ? -n : n; }
 
-/*
- * strtod — parses [sign] digits [. digits] [(e|E) [sign] digits],
- * also accepting "inf"/"infinity"/"nan" (case-insensitive), matching
- * the C standard's requirements. Precision is "good enough" (uses
- * our own pow() for the exponent scaling) rather than
- * bit-for-bit-correctly-rounded like a production libm's strtod —
- * fine for a scripting language parsing source-code number literals.
- */
 double strtod(const char *s, char **end)
 {
     const char *p = s;

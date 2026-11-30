@@ -32,11 +32,9 @@ static void check_bytes(const char *name, const uint8_t *got, const uint8_t *wan
     }
 }
 
-/* ---- ChaCha20 block function test vectors (RFC 8439 2.3.2 + A.1) ---- */
 static void test_chacha20_block(void) {
     uint8_t out[64], key[32], nonce[12], want[64];
 
-    /* 2.3.2: key=00..1f, nonce=(9,0x4a,0), counter=1 */
     hex2bin("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f", key, 32);
     hex2bin("000000090000004a00000000", nonce, 12);
     chacha20_block(out, key, 1, nonce);
@@ -65,7 +63,6 @@ static void test_chacha20_block(void) {
     check_bytes("chacha20_block A.1 #4", out, want, 64);
 }
 
-/* ---- ChaCha20 encryption test vector (RFC 8439 2.4.2) ---- */
 static void test_chacha20_encrypt(void) {
     uint8_t key[32], nonce[12], pt[114], ct[114], want[114];
 
@@ -86,11 +83,9 @@ static void test_chacha20_encrypt(void) {
     check_bytes("chacha20_xor RFC8439 2.4.2", ct, want, 114);
 }
 
-/* ---- Poly1305 MAC test vectors (RFC 8439 2.5.2 + A.3 edge cases) ---- */
 static void test_poly1305(void) {
     uint8_t key[32], tag[16], want[16];
 
-    /* 2.5.2 */
     hex2bin("85d6be7857556d337f4452fe42d506a80103808afb0db2fd4abff6af4149f51b", key, 32);
     const char *msg = "Cryptographic Forum Research Group";
     poly1305_auth(tag, (const uint8_t *)msg, strlen(msg), key);
@@ -130,8 +125,6 @@ static void test_poly1305(void) {
     }
 }
 
-/* ---- Full AEAD test vector (RFC 8439 2.8.2), plus round-trip and
- * tamper-detection checks against the same vector ---- */
 static void test_aead(void) {
     uint8_t key[32], nonce[12], aad[12];
     uint8_t pt[114], ct[114], want_ct[114], tag[16], want_tag[16];

@@ -1,13 +1,5 @@
 #pragma once
 
-/*
- * Minimal locale.h. Exploidus has no real locale data (no locale
- * files, no encoding tables beyond ASCII) — setlocale() always
- * reports/stays on the "C" locale regardless of what's requested.
- * This is a valid, well-precedented minimal implementation (same
- * approach many embedded/freestanding libcs take).
- */
-
 #define LC_ALL      0
 #define LC_COLLATE  1
 #define LC_CTYPE    2

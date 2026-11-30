@@ -19,7 +19,6 @@
 extern int64_t vfs_readdir(int fd, void *buf, uint64_t max);
 extern int vfs_create(const char *path, uint8_t type);
 
-
 int64_t sys_open(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, 1)) return -1;
@@ -51,8 +50,6 @@ int64_t sys_open(syscall_frame_t *f)
     return (int64_t)fd;
 }
 
-
-
 int64_t sys_close(syscall_frame_t *f)
 {
     int fd = (int)(int64_t)f->rdi;
@@ -60,10 +57,8 @@ int64_t sys_close(syscall_frame_t *f)
     return (int64_t)vfs_close(fd);
 }
 
-
 int64_t sys_lseek(syscall_frame_t *f)
 { return vfs_lseek((int)(int64_t)f->rdi,(int64_t)f->rsi,(int)(int64_t)f->rdx); }
-
 
 int64_t sys_stat(syscall_frame_t *f)
 {
@@ -72,17 +67,14 @@ int64_t sys_stat(syscall_frame_t *f)
     return (int64_t)vfs_stat((const char *)(uintptr_t)f->rdi,(vfs_stat_t *)(uintptr_t)f->rsi);
 }
 
-
 int64_t sys_fstat(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rsi,sizeof(vfs_stat_t))) return -1;
     return (int64_t)vfs_fstat((int)(int64_t)f->rdi,(vfs_stat_t *)(uintptr_t)f->rsi);
 }
 
-
 int64_t sys_dup(syscall_frame_t *f)
 { return (int64_t)vfs_dup((int)(int64_t)f->rdi); }
-
 
 int64_t sys_dup2(syscall_frame_t *f)
 { return (int64_t)vfs_dup2((int)(int64_t)f->rdi,(int)(int64_t)f->rsi); }
@@ -98,9 +90,6 @@ int64_t sys_pipe(syscall_frame_t *f)
     return 0;
 }
 
-
-
-
 int64_t sys_readdir(syscall_frame_t *f)
 {
     typedef struct { uint64_t inode; uint8_t type; char name[256]; } dirent_user_t;
@@ -110,26 +99,20 @@ int64_t sys_readdir(syscall_frame_t *f)
     return vfs_readdir(fd, (void *)(uintptr_t)buf, max);
 }
 
-
 int64_t sys_create(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, 1)) return -1;
     return (int64_t)vfs_create((const char *)(uintptr_t)f->rdi, (uint8_t)f->rsi);
 }
 
-
-
 int64_t sys_chdir(syscall_frame_t *f)
 { if (!uptr_ok(f->rdi,1)) return -1; return (int64_t)vfs_chdir((const char *)(uintptr_t)f->rdi); }
-
 
 int64_t sys_getcwd(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi,f->rsi)) return -1;
     return (int64_t)vfs_getcwd((char *)(uintptr_t)f->rdi, f->rsi);
 }
-
-
 
 /* sys_chmod(path, mode) */
 int64_t sys_chmod(syscall_frame_t *f)
@@ -140,8 +123,6 @@ int64_t sys_chmod(syscall_frame_t *f)
     return vfs_chmod(path, mode);
 }
 
-
-
 /* sys_chgrp(path, gid) */
 int64_t sys_chgrp(syscall_frame_t *f)
 {
@@ -151,11 +132,8 @@ int64_t sys_chgrp(syscall_frame_t *f)
     return vfs_chgrp(path, gid);
 }
 
-
 int64_t sys_unlink(syscall_frame_t *f)
 { if (!uptr_ok(f->rdi,1)) return -1; return vfs_unlink((const char *)(uintptr_t)f->rdi); }
-
-
 
 /* sys_rmdir(path) — refuses non-empty directories (see vfs_rmdir/exfs_op_rmdir) */
 int64_t sys_rmdir(syscall_frame_t *f)
@@ -164,8 +142,6 @@ int64_t sys_rmdir(syscall_frame_t *f)
     const char *path = (const char *)(uintptr_t)f->rdi;
     return vfs_rmdir(path);
 }
-
-
 
 /* sys_rename(old_path, new_path) */
 int64_t sys_rename(syscall_frame_t *f)
@@ -177,8 +153,6 @@ int64_t sys_rename(syscall_frame_t *f)
     return vfs_rename(old_path, new_path);
 }
 
-
-
 /* sys_symlink(target, linkpath) */
 int64_t sys_symlink(syscall_frame_t *f)
 {
@@ -188,8 +162,6 @@ int64_t sys_symlink(syscall_frame_t *f)
     const char *linkpath = (const char *)(uintptr_t)f->rsi;
     return vfs_symlink(target, linkpath);
 }
-
-
 
 /* sys_readlink(path, buf, bufsize) */
 int64_t sys_readlink(syscall_frame_t *f)
@@ -201,8 +173,6 @@ int64_t sys_readlink(syscall_frame_t *f)
     return vfs_readlink(path, buf, f->rdx);
 }
 
-
-
 int64_t sys_file_write(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi,1)) return -1;
@@ -213,8 +183,6 @@ int64_t sys_file_write(syscall_frame_t *f)
     if(fd<0){int cfd=vfs_create(path,0);if(cfd<0)return -2;vfs_close(cfd);fd=vfs_open(path,1);if(fd<0)return -3;}
     int64_t written=vfs_write(fd,data,size); vfs_close(fd); return written;
 }
-
-
 
 /*
  * sys_mount(dev_name, mountpoint) — mount a registered block device
@@ -239,8 +207,6 @@ int64_t sys_mount(syscall_frame_t *f)
     return 0;
 }
 
-
-
 /*
  * sys_mkfs(dev_name, total_blocks) — format a registered block
  * device with a fresh ExFS volume at LBA 0 (see exfs_format()).
@@ -262,8 +228,6 @@ int64_t sys_mkfs(syscall_frame_t *f)
     return 0;
 }
 
-
-
 /* sys_debug_exfs_crash(point) — TEST ONLY, see SYS_DEBUG_EXFS_CRASH */
 int64_t sys_debug_exfs_crash(syscall_frame_t *f)
 {
@@ -272,8 +236,6 @@ int64_t sys_debug_exfs_crash(syscall_frame_t *f)
     exfs_debug_arm_crash(point);
     return 0;
 }
-
-
 
 /* sys_debug_exfs_corrupt(path) — TEST ONLY, see SYS_DEBUG_EXFS_CORRUPT */
 int64_t sys_debug_exfs_corrupt(syscall_frame_t *f)
@@ -286,5 +248,4 @@ int64_t sys_debug_exfs_corrupt(syscall_frame_t *f)
     if (node->parent != NULL) { kfree(node->fs_data); kfree(node); }
     return result;
 }
-
 

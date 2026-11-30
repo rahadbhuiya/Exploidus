@@ -8,7 +8,6 @@
 #include "term_buf.h"
 #include "../libc/syscall.h"
 
-/*  colors  */
 #define TC_BG      0x0A0A14
 #define TC_FG      0xE6EDF3
 #define TC_PROMPT  0xA78BFA   /* purple  */
@@ -24,12 +23,10 @@
 #define FONT_H  16
 #define LINE_H  17   /* line height with 1px gap */
 
-/*  helpers  */
 static int tstrlen(const char *s) { int n=0; while(s[n]) n++; return n; }
 static void tstrcpy(char *d, const char *s, int max)
 { int i=0; while(i<max-1&&s[i]){d[i]=s[i];i++;} d[i]='\0'; }
 
-/*  init  */
 void term_init(term_buf_t *t, int wx, int wy, int ww, int wh, int content_y)
 {
     for (int i=0; i<TERM_ROWS; i++) { t->lines[i].text[0]='\0'; t->lines[i].color=TC_FG; }
@@ -58,7 +55,6 @@ void term_init(term_buf_t *t, int wx, int wy, int ww, int wh, int content_y)
     term_println(t, "", TC_FG);
 }
 
-/*  append helpers  */
 static term_line_t *cur_line(term_buf_t *t)
 {
     int slot = t->count % TERM_ROWS;
@@ -100,7 +96,6 @@ void term_clear(term_buf_t *t)
 
 const char *term_get_line(term_buf_t *t) { return t->input; }
 
-/*  history helpers  */
 static void _hist_push(term_buf_t *t, const char *s)
 {
     if (!s || !*s) return;
@@ -135,14 +130,14 @@ static void _hist_load(term_buf_t *t, const char *s)
     t->input_pos = i;
 }
 
-/*  keyboard handler 
+/*  keyboard handler
    Returns 1 when Enter pressed (line ready).
    Handles: printable, backspace, left/right, home/end, delete,
             up/down history, ctrl-A/E/K/C/L, ESC sequences.
 */
 int term_key(term_buf_t *t, char c)
 {
-    /*  ESC sequence state machine  */
+
     if (t->esc_state == 1) {
         if (c == '[') { t->esc_state = 2; return 0; }
         t->esc_state = 0;  /* unknown ESC sequence, abort */
@@ -253,7 +248,6 @@ int term_key(term_buf_t *t, char c)
     return 0;
 }
 
-/*  render  */
 void term_render(term_buf_t *t, uint32_t bg_color)
 {
     int cx = t->wx + 8;          /* content left margin  */
@@ -263,7 +257,6 @@ void term_render(term_buf_t *t, uint32_t bg_color)
     if (visible < 1) visible = 1;
     if (visible > TERM_ROWS) visible = TERM_ROWS;
 
-    /* clear content area */
     fb_rect((uint32_t)t->wx + 1, (uint32_t)t->content_y,
             (uint32_t)(t->ww - 2),
             (uint32_t)(t->wh - (t->content_y - t->wy) - 1),
@@ -285,14 +278,12 @@ void term_render(term_buf_t *t, uint32_t bg_color)
         row++;
     }
 
-    /*  input line  */
     int input_y = t->wy + t->wh - LINE_H - 6;
 
     /* separator above input */
     fb_rect((uint32_t)(t->wx+1), (uint32_t)(input_y - 2),
             (uint32_t)(t->ww-2), 1, TC_GRAY);
 
-    /* clear input area */
     fb_rect((uint32_t)(t->wx+1), (uint32_t)(input_y),
             (uint32_t)(t->ww-2), (uint32_t)LINE_H, bg_color);
 

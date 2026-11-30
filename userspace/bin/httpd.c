@@ -1,17 +1,4 @@
-/*
- * httpd.c — Exploidus HTTP Server
- *
- * Listens on port 80, serves:
- *   GET /          → system status page
- *   GET /status    → JSON system info
- *   GET /audit     → last audit log entries
- *   GET /cnsl      → CNSL security alerts
- *   GET /proc      → process list
- *   GET /huddlecluster → HuddleCluster load balancer
- *
- * Single-threaded, handles one connection at a time.
- * Uses Exploidus capability-based socket API.
- */
+
 
 #include "../libc/syscall.h"
 
@@ -19,7 +6,6 @@
 #define BUF_SIZE     2048
 #define RESP_SIZE    4096
 
-/*  Helpers  */
 static void println(const char *s) { puts(s); putc('\n'); }
 
 static int str_starts(const char *s, const char *prefix) {
@@ -42,7 +28,6 @@ static int append(char *buf, int pos, int max, const char *s) {
     return pos;
 }
 
-/*  HTML helpers  */
 static int html_header(char *buf, int pos, const char *title) {
     pos = append(buf, pos, RESP_SIZE,
         "HTTP/1.1 200 OK\r\n"
@@ -92,8 +77,6 @@ static int html_footer(char *buf, int pos) {
         "</div></body></html>");
     return pos;
 }
-
-/*  Route handlers  */
 
 static int route_dashboard(char *buf) {
     int pos = 0;
@@ -326,11 +309,10 @@ static int route_404(char *buf) {
     return pos;
 }
 
-/*  Request parser  */
 static void handle_request(cap_token_t cap, int conn_fd,
                             char *req_buf, char *resp_buf)
 {
-    /* Read request */
+
     int n = xrecv(cap, conn_fd, req_buf, BUF_SIZE - 1);
     if (n <= 0) return;
     req_buf[n] = 0;
@@ -358,19 +340,7 @@ static void handle_request(cap_token_t cap, int conn_fd,
     int sent = 0;
     while (sent < resp_len) {
         int chunk = resp_len - sent;
-        /*
-         * BUG FIX: was capped at 1400, but a netbuf's real payload
-         * capacity is NETBUF_CAP - NETBUF_HEADROOM = 1536 - 256 =
-         * 1280 bytes (kernel/net/net.h) -- 1400 silently overflowed
-         * past the end of the netbuf's storage and corrupted its own
-         * data/len/next fields, crashing the kernel on the very next
-         * header prepend. tcp_send_segment() (kernel/net/tcp/tcp.c)
-         * now refuses an oversized chunk outright as the real fix
-         * (protects every caller, not just this one) -- this lower
-         * cap is just so a refusal here shows up as a slightly slower
-         * response instead of never happening at all. Kept a margin
-         * below 1280 rather than sending exactly at the limit.
-         */
+
         if (chunk > 1200) chunk = 1200;
         int r = xsend(cap, conn_fd, resp_buf + sent, (uint16_t)chunk);
         if (r <= 0) break;
@@ -378,7 +348,6 @@ static void handle_request(cap_token_t cap, int conn_fd,
     }
 }
 
-/*  Main  */
 int main(void)
 {
     println("=== Exploidus HTTP Server ===");
@@ -386,7 +355,6 @@ int main(void)
 
     cap_token_t null_cap = {0, 0};
 
-    /* Create TCP socket */
     int srv = xsocket(null_cap, SOCK_TCP);
     if (srv < 0) {
         println("[HTTPD] Error: socket failed");

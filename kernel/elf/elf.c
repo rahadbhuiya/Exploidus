@@ -21,7 +21,7 @@
  * kernel/boot/start.asm only ever identity-maps 0-4GB with huge pages
  */
 #define ASLR_MASK     0x0000003FFFE00000ULL
-#define ASLR_MIN_BASE 0x0000000100000000ULL  /* 4 GB */
+#define ASLR_MIN_BASE 0x0000000100000000ULL
 
 /*
  * STACK_ASLR_MASK: random *sub-page* offset within the single 2MB
@@ -77,7 +77,6 @@ static uint64_t aslr_rdrand(void)
     return 0x0000000003370000ULL;
 }
 
-
 bool elf_validate(const uint8_t *data, uint64_t size)
 {
     if (size < sizeof(elf64_hdr_t)) { serial_print("[ELF] too small\n"); return false; }
@@ -93,14 +92,8 @@ bool elf_validate(const uint8_t *data, uint64_t size)
     return true;
 }
 
-
-/* Build an isolated PML4 for a user process.                          */
 /* Creates private copies of the low-half page directory structures     */
 /* so that:                                                             */
-/*  - Kernel code (0x0-0xFFFFFFF, pd0[0-7]) stays huge-page mapped    */
-/*  - User ELF range (pd0[8]+) is cleared for fresh 4KB mappings       */
-/*  - Stack range (pd1[511]) is cleared for fresh 4KB mappings         */
-/*  - MMIO range (pd3, 0xC000_0000+) is shared from kernel             */
 
 static uint64_t make_isolated_pml4(void)
 {
@@ -113,7 +106,6 @@ static uint64_t make_isolated_pml4(void)
     uint64_t *pml4 = (uint64_t *)(uintptr_t)pml4_phys;
     memset(pml4, 0, PAGE_SIZE);
 
-    /* Copy upper half (256-511): kernel upper mappings */
     for (int i = 256; i < 512; i++)
         pml4[i] = kpml4[i];
 
@@ -127,10 +119,8 @@ static uint64_t make_isolated_pml4(void)
     if (!pdpt_phys) { pmm_free(pml4_phys); return 0; }
     uint64_t *pdpt = (uint64_t *)(uintptr_t)pdpt_phys;
 
-    /* Copy ALL PDPT entries from kernel — needed for high memory access */
     for (int i = 0; i < 512; i++)
         pdpt[i] = kpdpt[i];
-    /* Note: pd0 and pd1 get private copies below to isolate user space */
 
     /* PDPT[0]: private PD0 — keep only first 8 entries (kernel 0-15MB) */
     if (kpdpt[0] & 1) {
@@ -165,7 +155,6 @@ static uint64_t make_isolated_pml4(void)
     pml4[0] = pdpt_phys | (kpml4[0] & 0xFFF);
     return pml4_phys;
 }
-
 
 static int map_page(uint64_t pml4_phys, uint64_t vaddr,
                     uint64_t paddr, uint64_t flags)
@@ -215,7 +204,6 @@ static int map_page(uint64_t pml4_phys, uint64_t vaddr,
     __asm__ volatile ("invlpg (%0)" :: "r"(vaddr) : "memory");
     return 1;
 }
-
 
 /*
  * vaddr_to_file_offset -- find which PT_LOAD segment covers `vaddr`
@@ -422,12 +410,6 @@ bool elf_load(const uint8_t *data, uint64_t size,
     *pml4_out  = pml4;
     *entry_out = h->entry + aslr_base;
 
-    /*
- * Build System V ABI initial stack layout:
- * [stack_top - ...]  strings (argv[0], argv[1], ..., envp strings)
- * ...
- * NULL               end of envp pointers
- */
     {
         /* Collect argv strings */
         const char *default_argv0 = "exploidus";
@@ -467,7 +449,6 @@ bool elf_load(const uint8_t *data, uint64_t size,
         uint64_t sp = stack_top - total;
         uint64_t str_cursor = stack_top - str_bytes;
 
-        /* Copy all strings into a kernel buffer BEFORE switching CR3 */
         static char argv_strbuf[2048];
         static uint64_t argv_ptrs[16];
         static uint64_t envp_ptrs[32];
@@ -494,11 +475,9 @@ bool elf_load(const uint8_t *data, uint64_t size,
         __asm__ volatile("mov %%cr3, %0" : "=r"(saved_cr3));
         __asm__ volatile("mov %0, %%cr3" :: "r"(pml4) : "memory");
 
-        /* Write string bytes */
         uint8_t *dst = (uint8_t *)(uintptr_t)str_cursor;
         for (uint64_t i = 0; i < kbuf_off; i++) dst[i] = argv_strbuf[i];
 
-        /* Write pointer array + argc */
         uint64_t *stack = (uint64_t *)(uintptr_t)sp;
         int idx = 0;
         stack[idx++] = (uint64_t)argc;

@@ -98,8 +98,6 @@ static uint32_t mpint_from_be32(uint8_t *out, const uint8_t k[32]) {
     return pos + n;
 }
 
-/* ---- streaming exchange-hash helpers ---- */
-
 static void h_string(sha256_ctx_t *c, const uint8_t *d, uint32_t n) {
     uint8_t len[4];
     put_u32(len, n);
@@ -107,16 +105,12 @@ static void h_string(sha256_ctx_t *c, const uint8_t *d, uint32_t n) {
     sha256_update(c, d, n);
 }
 
-/* ---- host key blob ---- */
-
 uint32_t ssh_hostkey_blob(uint8_t *out, const uint8_t public_key[32]) {
     uint32_t pos = 0;
     pos += put_string(out + pos, (const uint8_t *)HOSTKEY_ALG, 11);
     pos += put_string(out + pos, public_key, 32);
     return pos;
 }
-
-/* ---- key derivation (RFC 4253 Section 7.2) ---- */
 
 static void derive_key(uint8_t *out, uint32_t outlen,
                        const uint8_t *kmp, uint32_t kmp_len,
@@ -149,8 +143,6 @@ static void derive_key(uint8_t *out, uint32_t outlen,
     }
     kx_wipe(blk, sizeof(blk));
 }
-
-/* ---- packet receive that tolerates IGNORE/DEBUG (RFC 4253 11) ---- */
 
 static int32_t recv_kex_packet(ssh_transport_t *t, uint8_t *buf) {
     for (int i = 0; i < 16; i++) {
@@ -192,7 +184,6 @@ int ssh_kex_ecdh_server(ssh_transport_t *t,
 
     kx_wipe(out, sizeof(*out));
 
-    /* 1. SSH_MSG_KEX_ECDH_INIT: byte 30, string Q_C (exactly 32). */
     println("[SSHD] waiting for SSH_MSG_KEX_ECDH_INIT...");
     int32_t n = recv_kex_packet(t, rx);
     if (n < 0) {
@@ -209,7 +200,6 @@ int ssh_kex_ecdh_server(ssh_transport_t *t,
     }
     kx_copy(q_c, rx + 5, 32);   /* rx is reused for the client's NEWKEYS */
 
-    /* 2. Ephemeral X25519 key pair + shared secret. */
     if (getrandom(eph, 32) < 0 || kx_all_zero(eph, 32)) {
         println("[SSHD] no usable randomness for the ephemeral key, aborting");
         goto done;
@@ -225,7 +215,6 @@ int ssh_kex_ecdh_server(ssh_transport_t *t,
         goto done;
     }
 
-    /* 3. Exchange hash H. */
     ks_len = ssh_hostkey_blob(ks, hk->public_key);
     kmp_len = mpint_from_be32(kmp, k);
     {
@@ -248,14 +237,11 @@ int ssh_kex_ecdh_server(ssh_transport_t *t,
     derive_key(out->key_c2s, 64, kmp, kmp_len, H, 'C', out->session_id);
     derive_key(out->key_s2c, 64, kmp, kmp_len, H, 'D', out->session_id);
 
-    /* 4. Sign H with the host key (ssh-ed25519 signs the 32-byte hash
-     * itself, RFC 8709 Section 6) and build the signature blob. */
     ed25519_sign(sig, H, sizeof(H), hk->secret_key);
     pos = 0;
     pos += put_string(sigblob + pos, (const uint8_t *)HOSTKEY_ALG, 11);
     pos += put_string(sigblob + pos, sig, ED25519_SIGNATURE_LEN);
 
-    /* 5. SSH_MSG_KEX_ECDH_REPLY, then our SSH_MSG_NEWKEYS. */
     {
         uint32_t rp = 0;
         reply[rp++] = SSH_MSG_KEX_ECDH_REPLY;
@@ -279,8 +265,6 @@ int ssh_kex_ecdh_server(ssh_transport_t *t,
         ssh_transport_start_send_crypto(t, out->key_s2c);
     }
 
-    /* 6. The client's NEWKEYS tells us it has switched; nothing else
-     * is legal between its KEX_ECDH_INIT and this. */
     println("[SSHD] waiting for the client's SSH_MSG_NEWKEYS...");
     n = recv_kex_packet(t, rx);
     if (n != 1 || rx[0] != SSH_MSG_NEWKEYS) {

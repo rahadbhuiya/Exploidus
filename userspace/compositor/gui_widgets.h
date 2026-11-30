@@ -1,33 +1,4 @@
-/*
- * gui_widgets.h -- Exploidus GUI Widget Toolkit
- *
- * Every Exploidus GUI app so far (gui_demo.c, terminal.c) drew
- * directly into its own SHM pixel buffer with hand-rolled rect/text
- * calls, reimplementing the same button/label/textbox logic from
- * scratch each time. This is the shared, reusable version: apps
- * build their UI out of these instead.
- *
- * Uses the same dark theme palette as the compositor itself
- * (COL_SURFACE, COL_ACCENT_PUR, etc -- see compositor.c) so widgets
- * look consistent with window chrome, dock, and menubar.
- *
- * Draws into a plain uint32_t ARGB32 buffer (your window's SHM
- * buffer) -- no compositor/syscall involvement, same as gui_font.h.
- * Mouse/keyboard input comes from the compositor's IPC messages
- * (mouse_btn_msg_t, key_msg_t); this header only handles hit-testing
- * and drawing, the caller's own event loop feeds it input.
- *
- * Usage:
- *   gui_button_t btn = { .x=10, .y=10, .w=100, .h=32, .label="OK" };
- *   gui_button_draw(buf, WIN_W, WIN_H, &btn);
- *   // on IPC_MSG_MOUSE_BTN with pressed=1:
- *   if (gui_button_hit(&btn, mx, my)) { ... clicked ... }
- *
- *   gui_textbox_t tb = { .x=10, .y=50, .w=200, .h=28 };
- *   gui_textbox_draw(buf, WIN_W, WIN_H, &tb, focused);
- *   // on IPC_MSG_KEY_DOWN, if this textbox is focused:
- *   gui_textbox_input(&tb, key_ascii);
- */
+
 
 #pragma once
 #ifdef __EXPLOIDUS_USERSPACE__
@@ -37,8 +8,6 @@
 #endif
 #include "gui_font.h"
 
-/*  theme -- matches compositor.c's palette  */
-
 #define GUI_COL_SURFACE    0xFF161B22u
 #define GUI_COL_ELEVATED   0xFF1F2937u
 #define GUI_COL_BORDER     0xFF30363Du
@@ -47,8 +16,6 @@
 #define GUI_COL_ACCENT_PUR 0xFFA78BFAu
 #define GUI_COL_ACCENT_BLU 0xFF58A6FFu
 #define GUI_COL_ACCENT_GRN 0xFF10B981u
-
-/*  shared draw primitives  */
 
 static inline void gui_fill_rect(uint32_t *buf, int buf_w, int buf_h,
                                   int x, int y, int w, int h, uint32_t col)
@@ -83,8 +50,6 @@ static inline void gui_text_centered(uint32_t *buf, int buf_w, int buf_h,
     if (tx < x) tx = x;
     gui_font_str(buf, buf_w, buf_h, tx, y, s, fg, 0);
 }
-
-/*  button  */
 
 typedef enum {
     GUI_BTN_NORMAL = 0,
@@ -126,8 +91,6 @@ static inline int gui_button_hit(const gui_button_t *b, int mx, int my)
            my >= b->y && my < b->y + b->h;
 }
 
-/*  label  */
-
 typedef struct {
     int         x, y;
     const char *text;
@@ -140,8 +103,6 @@ static inline void gui_label_draw(uint32_t *buf, int buf_w, int buf_h,
     gui_font_str(buf, buf_w, buf_h, l->x, l->y, l->text,
                  l->color ? l->color : GUI_COL_TEXT_PRI, 0);
 }
-
-/*  checkbox  */
 
 typedef struct {
     int         x, y;
@@ -182,8 +143,6 @@ static inline int gui_checkbox_hit(const gui_checkbox_t *c, int mx, int my)
            my >= c->y && my < c->y + GUI_CHECKBOX_BOX;
 }
 
-/*  textbox (single-line input field)  */
-
 #define GUI_TEXTBOX_MAX 255
 
 typedef struct {
@@ -210,14 +169,6 @@ static inline void gui_textbox_draw(uint32_t *buf, int buf_w, int buf_h,
     }
 }
 
-/*
- * gui_textbox_input -- feed one key's ASCII value in. Handles
- * printable characters and backspace; the caller's own event loop
- * decides when Enter/Tab should move focus elsewhere (that's app
- * logic, not something this generic widget should assume).
- * Returns 1 if the text actually changed, 0 otherwise (so the
- * caller knows whether a redraw is needed).
- */
 static inline int gui_textbox_input(gui_textbox_t *t, char c)
 {
     if (c == '\b' || c == 127) {
@@ -242,14 +193,12 @@ static inline int gui_textbox_hit(const gui_textbox_t *t, int mx, int my)
            my >= t->y && my < t->y + t->h;
 }
 
-/*  scrollbar (vertical)  */
-
 typedef struct {
     int x, y, h;         /* track position and length */
     int content_h;       /* total scrollable content height, in pixels */
     int view_h;          /* visible viewport height, in pixels */
     int offset;           /* current scroll offset, 0..(content_h-view_h) */
-    int dragging;         /* set by the caller while the thumb is held */
+    int dragging;
     int drag_grab_offset;  /* pixel offset from thumb top to where the drag grabbed it */
 } gui_scrollbar_t;
 

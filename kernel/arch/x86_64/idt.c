@@ -24,13 +24,12 @@ typedef struct __attribute__((packed)) {
     uint64_t base;
 } idt_ptr_t;
 
-#define IDT_TYPE_INTERRUPT_GATE 0x8E  /* present, ring 0, interrupt gate */
-#define IDT_TYPE_TRAP_GATE      0x8F  /* present, ring 0, trap gate */
+#define IDT_TYPE_INTERRUPT_GATE 0x8E
+#define IDT_TYPE_TRAP_GATE      0x8F
 
 static idt_entry_t g_idt[IDT_ENTRIES];
 static idt_ptr_t   g_idt_ptr;
 
-/* ISR stubs declared in isr.asm */
 extern void *isr_stub_table[IDT_ENTRIES];
 
 void idt_set_handler(uint8_t vector, void *handler, uint8_t ist)
@@ -38,7 +37,7 @@ void idt_set_handler(uint8_t vector, void *handler, uint8_t ist)
     uint64_t addr = (uint64_t)(uintptr_t)handler;
 
     g_idt[vector].offset_low  = (uint16_t)(addr & 0xFFFF);
-    g_idt[vector].selector    = 0x08;   /* kernel code segment */
+    g_idt[vector].selector    = 0x08;
     g_idt[vector].ist         = ist & 0x7;
     g_idt[vector].type_attr   = IDT_TYPE_INTERRUPT_GATE;
     g_idt[vector].offset_mid  = (uint16_t)((addr >> 16) & 0xFFFF);
@@ -86,6 +85,8 @@ static const char *g_exception_names[32] = {
 static void deliver_signal_to_handler(interrupt_frame_t *frame, int sig, uint64_t handler)
 {
     g_current_proc->sig_saved_frame = *frame;
+    g_current_proc->sig_saved_mask  = g_current_proc->sig_mask;
+    g_current_proc->sig_mask       |= (1u << sig);
     g_current_proc->sig_in_progress = true;
 
     serial_print("[EXPLOIDUS] Delivering signal ");
@@ -96,7 +97,7 @@ static void deliver_signal_to_handler(interrupt_frame_t *frame, int sig, uint64_
     serial_printhex(handler);
     serial_print("\n");
 
-    frame->rdi = (uint64_t)sig; /* handler's first arg = signal number */
+    frame->rdi = (uint64_t)sig;
     frame->rip = handler;
 }
 
@@ -104,16 +105,13 @@ void exception_handler(interrupt_frame_t *frame)
 {
     uint64_t vec = frame->int_num;
 
-    /* RPL (bottom 2 bits of CS) == 3 means the fault happened while
-     * running userspace code, not kernel code. */
     int user_fault = (frame->cs & 0x3) == 0x3;
 
-    /* Demand paging & dynamic stack/mmap allocation (Phase 2.1) */
     if (vec == 14 && user_fault) {
         uint64_t cr2;
         __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
         if (vmm_handle_page_fault(frame, cr2)) {
-            return; /* Successfully resolved, retry faulting instruction */
+            return;
         }
     }
 
@@ -134,32 +132,21 @@ void exception_handler(interrupt_frame_t *frame)
         serial_print("CR2="); serial_printhex(cr2); serial_print("\n");
     }
 
-    /*
- * Crash isolation: a fault caused by a userspace process (bad
- * pointer, divide-by-zero, illegal instruction, etc.) should only
- * kill that one process — the same way sys_exit() does — instead
- * of taking the whole kernel down. A fault while running KERNEL
- */
     if (user_fault && g_current_proc) {
-        /*
- * Signal delivery: map the fault vector to the signal a real
- * Unix would raise for it, and if the process registered a
- * handler (via signal()), redirect execution there instead
- * of killing it outright — same as real crash-handler
- */
+
         int sig = 0;
         switch (vec) {
-            case 0:  sig = 8;  break; /* divide error -> SIGFPE  */
-            case 6:  sig = 4;  break; /* invalid opcode -> SIGILL */
-            case 13: sig = 11; break; /* GP fault -> SIGSEGV */
-            case 14: sig = 11; break; /* page fault -> SIGSEGV */
-            default: sig = 0;  break; /* no mapping -> default kill */
+            case 0:  sig = 8;  break;
+            case 6:  sig = 4;  break;
+            case 13: sig = 11; break;
+            case 14: sig = 11; break;
+            default: sig = 0;  break;
         }
 
         if (sig > 0 && sig < 16 && !g_current_proc->sig_in_progress &&
             g_current_proc->sig_handlers[sig] != 0) {
             deliver_signal_to_handler(frame, sig, g_current_proc->sig_handlers[sig]);
-            return; /* resumes userspace at the handler via IRET */
+            return;
         }
 
         serial_print("[EXPLOIDUS] Killing faulting process PID=");
@@ -169,10 +156,6 @@ void exception_handler(interrupt_frame_t *frame)
         proc_exit(g_current_proc->pid, -(int)vec);
         sched_yield();
 
-        /* sched_yield() only returns here if, for whatever reason,
-         * this (now-zombie) process is still "current" — it will
-         * never be scheduled again, so just wait for the timer IRQ
-         * to switch away, exactly like sys_exit() does. */
         __asm__ volatile ("sti");
         for (;;) {
             __asm__ volatile ("hlt");
@@ -201,35 +184,38 @@ void exception_handler(interrupt_frame_t *frame)
 
 extern void irq_dispatch(interrupt_frame_t *frame);
 
-/*
- * Checks for a signal marked pending by kill() (kernel/syscall/table.c
- * sys_kill()) on the process about to resume userspace through this
- * exact frame, and either redirects it to a registered handler or, if
- * none is registered, kills the process the same way an unhandled
- */
 static void deliver_pending_signal(interrupt_frame_t *frame)
 {
     if (!g_current_proc) return;
-    if ((frame->cs & 0x3) != 0x3) return;          /* returning to kernel, not user */
-    if (g_current_proc->sig_in_progress) return;    /* one saved-frame slot, see above */
-    if (g_current_proc->pending_signals == 0) return;
+    if ((frame->cs & 0x3) != 0x3) return;
+    if (g_current_proc->sig_in_progress) return;
+
+    uint32_t effective_mask = g_current_proc->sig_mask & ~((1u << 9) | (1u << 19));
+    uint32_t deliverable    = g_current_proc->pending_signals & ~effective_mask;
+    if (deliverable == 0) return;
 
     int sig = 0;
-    for (int i = 1; i < 16; i++) {
-        if (g_current_proc->pending_signals & (1u << i)) { sig = i; break; }
+    for (int i = 1; i < EXPLOIDUS_NSIG; i++) {
+        if (deliverable & (1u << i)) { sig = i; break; }
     }
     if (sig == 0) return;
 
     g_current_proc->pending_signals &= ~(1u << sig);
 
-    uint64_t handler = g_current_proc->sig_handlers[sig];
-    if (handler != 0) {
-        deliver_signal_to_handler(frame, sig, handler);
-        return;
+    if (sig != 9 && sig != 19) {
+        uint64_t handler = g_current_proc->sig_handlers[sig];
+        if (handler == 1) {
+            return;
+        }
+        if (handler == 0 && (sig == 17 || sig == 18)) {
+            return;
+        }
+        if (handler != 0) {
+            deliver_signal_to_handler(frame, sig, handler);
+            return;
+        }
     }
 
-    /* No handler registered: default action is to terminate, same as
-     * an unhandled fault (see exception_handler above). */
     serial_print("[EXPLOIDUS] Killing PID=");
     serial_printhex(g_current_proc->pid);
     serial_print(" on unhandled signal ");
@@ -239,10 +225,6 @@ static void deliver_pending_signal(interrupt_frame_t *frame)
     proc_exit(g_current_proc->pid, -(128 + sig));
     sched_yield();
 
-    /* Same fallback as exception_handler's kill path: this should
-     * never be reached, but wait for the timer IRQ to switch away
-     * instead of falling through into undefined state if it somehow
-     * is. */
     __asm__ volatile ("sti");
     for (;;) {
         __asm__ volatile ("hlt");
@@ -286,10 +268,5 @@ void idt_init(void)
     g_idt_ptr.base  = (uint64_t)(uintptr_t)g_idt;
 
     __asm__ volatile ("lidt %0" : : "m"(g_idt_ptr));
-    /*
- * Deliberately NOT enabling interrupts here. The PIC is still in
- * its default (BIOS) configuration at this point in boot, which
- * maps hardware IRQ0-7 to vectors 0x08-0x0F -- directly
- * overlapping CPU exception vectors, including 0x08 (Double
- */
+
 }

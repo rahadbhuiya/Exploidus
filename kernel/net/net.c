@@ -4,9 +4,7 @@
 #include "../sync/sync.h"
 #include <string.h>
 
-
 /* Packet buffer pool */
-
 
 #define NETBUF_POOL_SIZE 64
 
@@ -16,12 +14,7 @@ static spinlock_t g_pool_lock;
 
 netbuf_t *netbuf_alloc(void)
 {
-    /*
- * BUG FIX: net_poll() (kernel/net/netstack.c) runs on every 100Hz
- * timer tick, from inside the timer IRQ handler itself
- * (sched_tick() -> net_poll(), kernel/proc/scheduler.c) --
- * meaning it can fire, and call back into TCP code that itself
- */
+
     uint64_t flags = spin_lock_irqsave(&g_pool_lock);
     for (int i = 0; i < NETBUF_POOL_SIZE; i++) {
         if (!g_pool_used[i]) {
@@ -49,7 +42,6 @@ void netbuf_free(netbuf_t *buf)
     if (!buf)
         return;
 
-    /* SAFE INDEX CHECK */
     uintptr_t base = (uintptr_t)g_pool;
     uintptr_t ptr  = (uintptr_t)buf;
 
@@ -69,9 +61,7 @@ void netbuf_free(netbuf_t *buf)
     spin_unlock_irqrestore(&g_pool_lock, flags);
 }
 
-
 /* Buffer operations   */
-
 
 uint8_t *netbuf_push(netbuf_t *buf, uint16_t bytes)
 {
@@ -102,9 +92,7 @@ uint8_t *netbuf_pull(netbuf_t *buf, uint16_t bytes)
     return old;
 }
 
-
 /* Interface registry  */
-
 
 static netif_t *g_netifs[MAX_NETIFS];
 static int g_netif_count = 0;
@@ -137,7 +125,6 @@ netif_t *netif_default(void)
 
     return NULL;
 }
-
 
 /* RX queue    */
 
@@ -176,9 +163,7 @@ netbuf_t *netif_rx_dequeue(netif_t *iface)
     return buf;
 }
 
-
 /* Checksum  */
-
 
 uint16_t inet_cksum(const void *data, uint16_t len)
 {
@@ -200,9 +185,7 @@ uint16_t inet_cksum(const void *data, uint16_t len)
     return (uint16_t)~sum;
 }
 
-
 /* Pseudo checksum   */
-
 
 uint16_t inet_cksum_pseudo(ip4_t src, ip4_t dst,
                             uint8_t proto, uint16_t seg_len,

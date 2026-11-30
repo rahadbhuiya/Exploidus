@@ -53,7 +53,7 @@ void ioapic_init(uint64_t ioapic_phys_addr)
 
     /* Mask all entries by default during initialization */
     for (uint32_t i = 0; i < g_max_redirection_entries; i++) {
-        /* Set mask bit (bit 16) */
+
         ioapic_write(IOAPIC_REG_REDTBL(i), 0x00010000 | (0x20 + i));
         ioapic_write(IOAPIC_REG_REDTBL(i) + 1, 0);
     }

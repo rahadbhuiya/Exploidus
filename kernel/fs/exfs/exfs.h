@@ -4,7 +4,7 @@
 #include "../vfs/vfs.h"
 #include "../../drivers/blockdev.h"
 
-#define EXFS_MAGIC           0x45584653   /* "EXFS" */
+#define EXFS_MAGIC           0x45584653
 #define EXFS_VERSION         1
 #define EXFS_BLOCK_SIZE      4096
 #define EXFS_INODE_SIZE      256
@@ -20,7 +20,7 @@
                              + EXFS_INDIRECT_PTRS * EXFS_INDIRECT_PTRS)
 
 /* Metadata journal (ordered mode) */
-#define EXFS_JOURNAL_MAGIC      0x45584a4c /* "EXJL" */
+#define EXFS_JOURNAL_MAGIC      0x45584a4c
 #define EXFS_JOURNAL_MAX_BLOCKS 16
 /* Crash test point 4 */
 
@@ -76,11 +76,7 @@ typedef struct __attribute__((packed)) {
     uint8_t  block_hash[8];          /* first 8 bytes of BLAKE3 of last write */
     /* Owner UID */
     uint32_t owner_uid;
-    /* Owning group ID -- see process_t.gid in kernel/proc/process.h.
-     * Same carve-out reasoning as owner_uid just above: carved from
-     * what was reserved[12], so a pre-existing file just reads this
-     * as 0 (GID_ROOT) -- "owned by the root group", a safe default,
-     * not "bypass group checks". */
+
     uint32_t group_gid;
     uint8_t  reserved[8];
 } exfs_inode_t;
@@ -93,7 +89,7 @@ typedef struct __attribute__((packed)) {
 typedef struct __attribute__((packed)) {
     uint64_t timestamp;
     uint32_t pid;
-    uint8_t  operation;              /* PROV_OP_* */
+    uint8_t  operation;
     uint8_t  _pad[3];
     uint64_t cap_upper;              /* capability token used */
     uint64_t file_offset;
@@ -129,36 +125,17 @@ typedef struct {
     uint32_t          dev_lba_base;  /* LBA of first sector */
     bool              dirty;
 
-    /* Write-through block cache — every real disk block read before
-     * this was a full PIO ATA read (8 sectors) even for blocks
-     * re-read moments earlier (e.g. re-walking the same directory or
-     * inode-table block on every lookup). Write-through (not write-
-     * back) so there's no crash-consistency risk from caching: writes
-     * always hit disk immediately, the cache is purely a read
-     * accelerator. See exfs_read_block/exfs_write_block. */
     exfs_cache_entry_t *cache;
     uint32_t             cache_next_evict;
 
-    /* Metadata journal transaction staging area (see EXFS_JOURNAL_MAGIC
-     * in this header for the scheme). kzalloc'd separately from the
-     * rest of exfs_volume_t so a mounted-but-idle volume doesn't carry
-     * this cost inline in every allocation of the struct; only touched
-     * while jtxn_active is true. */
     bool      jtxn_active;
     uint32_t  jtxn_count;
     uint64_t  jtxn_blocks[EXFS_JOURNAL_MAX_BLOCKS];
     uint8_t (*jtxn_data)[EXFS_BLOCK_SIZE];
 } exfs_volume_t;
 
-/* Initialize ExFS on a block device starting at lba_base */
 vfs_node_t *exfs_mount(struct block_device *dev, uint32_t lba_base);
 
-/* Crash-injection test hook — see the g_exfs_crash_point comment in
- * exfs.c. point: 0 = disabled (normal operation), 1/2/3 = halt at one
- * of the three points inside the next exfs_journal_commit() that
- * matter for the journal's crash-consistency argument. Exposed for
- * SYS_DEBUG_EXFS_CRASH (kernel/syscall/table.c) — not meant to be
- * called from anywhere except a deliberate crash-recovery test. */
 void exfs_debug_arm_crash(int point);
 
 /* TEST ONLY -- see the function's own comment in exfs.c. Exposed for

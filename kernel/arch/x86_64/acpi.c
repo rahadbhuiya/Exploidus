@@ -39,7 +39,7 @@ static acpi_rsdp_t *scan_rsdp_range(uint64_t start, uint64_t end)
 
 static acpi_rsdp_t *find_rsdp(uint64_t mb_info_phys)
 {
-    /* 1. Try finding from Multiboot2 tags */
+
     if (mb_info_phys) {
         mb2_info_t *info = (mb2_info_t *)(uintptr_t)mb_info_phys;
         uint8_t *ptr = (uint8_t *)(info + 1);
@@ -59,7 +59,6 @@ static acpi_rsdp_t *find_rsdp(uint64_t mb_info_phys)
         }
     }
 
-    /* 2. Check Extended BIOS Data Area (EBDA) */
     const volatile uint16_t *bda_ptr = (const volatile uint16_t *)(uintptr_t)0x40E;
     __asm__ volatile("" : "+r"(bda_ptr));
     uint16_t ebda_seg = *bda_ptr;
@@ -69,7 +68,6 @@ static acpi_rsdp_t *find_rsdp(uint64_t mb_info_phys)
         if (found) return found;
     }
 
-    /* 3. Scan main BIOS ROM memory region (0xE0000 - 0xFFFFF) */
     return scan_rsdp_range(0xE0000, 0x100000);
 }
 
@@ -96,7 +94,7 @@ static void parse_madt(acpi_madt_t *madt)
                 }
                 break;
             }
-            case 1: { /* I/O APIC */
+            case 1: {
                 acpi_madt_ioapic_t *ioapic = (acpi_madt_ioapic_t *)ptr;
                 if (g_acpi_info.ioapic_count < ACPI_MAX_IOAPIC) {
                     uint32_t idx = g_acpi_info.ioapic_count;
@@ -215,7 +213,7 @@ uint64_t acpi_get_ioapic_addr(uint32_t index)
 uint32_t acpi_remap_irq_to_gsi(uint8_t irq)
 {
     for (uint32_t i = 0; i < g_acpi_info.iso_count; i++) {
-        if (g_acpi_info.iso_entries[i].bus_source == 0 && 
+        if (g_acpi_info.iso_entries[i].bus_source == 0 &&
             g_acpi_info.iso_entries[i].irq_source == irq) {
             return g_acpi_info.iso_entries[i].global_system_interrupt;
         }

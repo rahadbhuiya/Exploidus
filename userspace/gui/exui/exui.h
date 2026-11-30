@@ -20,7 +20,6 @@
 
 #include "../../compositor/gui_font.h"
 
-/*  Cybersecurity Theme Palette  */
 #define EXUI_COL_BG           0xFF0A0F14u   /* Deep obsidian background */
 #define EXUI_COL_SURFACE      0xFF121B24u   /* Elevated window surface */
 #define EXUI_COL_ELEVATED     0xFF1A2634u   /* Cards, panels, headers */
@@ -33,8 +32,6 @@
 #define EXUI_COL_TEXT_PRI     0xFFE0F7FAu   /* Crisp ice-white primary text */
 #define EXUI_COL_TEXT_SEC     0xFF78909Cu   /* Slate cyan secondary text */
 #define EXUI_COL_TEXT_MUTED   0xFF455A64u   /* Dim text */
-
-/*  Basic 2D Drawing Primitives  */
 
 static inline void exui_fill_rect(uint32_t *buf, int buf_w, int buf_h,
                                   int x, int y, int w, int h, uint32_t col)
@@ -71,8 +68,6 @@ static inline void exui_draw_str_trans(uint32_t *buf, int buf_w, int buf_h,
     gui_font_str(buf, buf_w, buf_h, x, y, s, fg, 0);
 }
 
-/*  Widget 1: Label  */
-
 typedef struct {
     int         x, y;
     const char *text;
@@ -85,8 +80,6 @@ static inline void exui_label_draw(uint32_t *buf, int buf_w, int buf_h,
     if (!lbl || !lbl->text) return;
     exui_draw_str_trans(buf, buf_w, buf_h, lbl->x, lbl->y, lbl->text, lbl->color);
 }
-
-/*  Widget 2: Button  */
 
 typedef struct {
     int         x, y, w, h;
@@ -124,8 +117,6 @@ static inline void exui_button_draw(uint32_t *buf, int buf_w, int buf_h,
     int ty = btn->y + (btn->h - GUI_FONT_H) / 2;
     exui_draw_str_trans(buf, buf_w, buf_h, tx, ty, btn->label, fg);
 }
-
-/*  Widget 3: TextBox  */
 
 #define EXUI_TEXTBOX_MAX 128
 
@@ -171,8 +162,6 @@ static inline void exui_textbox_input(exui_textbox_t *tb, char c)
         tb->cursor_pos++;
     }
 }
-
-/*  Widget 4: ListView (Scrollable list of items)  */
 
 #define EXUI_LISTVIEW_MAX_ITEMS 64
 
@@ -225,8 +214,6 @@ static inline int exui_listview_click(exui_listview_t *lv, int mx, int my)
     }
     return -1;
 }
-
-/*  Widget 5: Panel / Group Box  */
 
 typedef struct {
     int         x, y, w, h;

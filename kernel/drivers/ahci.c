@@ -24,7 +24,6 @@ static uint64_t             g_cmd_tbl_phys = 0;
 static uint8_t             *g_dma_buf      = NULL;
 static uint64_t             g_dma_phys     = 0;
 
-/*  Forward declarations for blockdev  */
 static bool ahci_bd_read(block_device_t *dev, uint32_t lba, uint8_t *buf);
 static bool ahci_bd_write(block_device_t *dev, uint32_t lba, const uint8_t *buf);
 
@@ -85,25 +84,21 @@ static bool configure_port(volatile hba_port_t *port, int port_no)
         serial_print("\n");
     }
 
-    /* Allocate Command List (1024 bytes, 1KB aligned) */
     g_cmd_list_phys = pmm_alloc(ZONE_GREEN);
     if (!g_cmd_list_phys) return false;
     g_cmd_list = (hba_cmd_header_t *)(uintptr_t)g_cmd_list_phys;
     memset(g_cmd_list, 0, PAGE_SIZE);
 
-    /* Allocate Received FIS structure (256 bytes, 256-byte aligned) */
     g_fis_phys = pmm_alloc(ZONE_GREEN);
     if (!g_fis_phys) return false;
     g_fis_buf = (uint8_t *)(uintptr_t)g_fis_phys;
     memset(g_fis_buf, 0, PAGE_SIZE);
 
-    /* Allocate Command Table (4096 bytes) */
     g_cmd_tbl_phys = pmm_alloc(ZONE_GREEN);
     if (!g_cmd_tbl_phys) return false;
     g_cmd_tbl = (hba_cmd_table_t *)(uintptr_t)g_cmd_tbl_phys;
     memset(g_cmd_tbl, 0, PAGE_SIZE);
 
-    /* Allocate DMA Bounce Buffer for sector transfers */
     g_dma_phys = pmm_alloc(ZONE_GREEN);
     if (!g_dma_phys) return false;
     g_dma_buf = (uint8_t *)(uintptr_t)g_dma_phys;
@@ -116,12 +111,10 @@ static bool configure_port(volatile hba_port_t *port, int port_no)
     port->fb   = (uint32_t)g_fis_phys;
     port->fbu  = (uint32_t)(g_fis_phys >> 32);
 
-    /* Setup Slot 0 Command Header pointing to Command Table */
     g_cmd_list[0].ctba  = (uint32_t)g_cmd_tbl_phys;
     g_cmd_list[0].ctbau = (uint32_t)(g_cmd_tbl_phys >> 32);
     g_cmd_list[0].prdtl = 1;
 
-    /* Clear pending interrupt status and error registers */
     port->serr = port->serr;
     port->is   = port->is;
 
@@ -232,19 +225,16 @@ bool ahci_read_sector(uint32_t lba, uint8_t *buf)
 
     g_port->is = g_port->is;
 
-    /* Setup Command Header (Slot 0) */
     g_cmd_list[0].cfl   = sizeof(fis_reg_h2d_t) / sizeof(uint32_t);
-    g_cmd_list[0].w     = 0; /* Read from device */
+    g_cmd_list[0].w     = 0;
     g_cmd_list[0].prdtl = 1;
     g_cmd_list[0].prdbc = 0;
 
-    /* Setup Physical Region Descriptor Table Entry 0 */
     g_cmd_tbl->prdt_entry[0].dba       = (uint32_t)g_dma_phys;
     g_cmd_tbl->prdt_entry[0].dbau      = (uint32_t)(g_dma_phys >> 32);
     g_cmd_tbl->prdt_entry[0].dbc       = AHCI_SECTOR_SIZE - 1;
     g_cmd_tbl->prdt_entry[0].reserved0 = 0;
 
-    /* Setup Command FIS (Register FIS - Host to Device) */
     fis_reg_h2d_t *cmdfis = (fis_reg_h2d_t *)(&g_cmd_tbl->cfis[0]);
     memset(cmdfis, 0, sizeof(*cmdfis));
     cmdfis->fis_type = FIS_TYPE_REG_H2D;
@@ -288,7 +278,6 @@ bool ahci_read_sector(uint32_t lba, uint8_t *buf)
         return false;
     }
 
-    /* Copy DMA buffer to caller's buffer */
     memcpy(buf, g_dma_buf, AHCI_SECTOR_SIZE);
     return true;
 }
@@ -297,7 +286,6 @@ bool ahci_write_sector(uint32_t lba, const uint8_t *buf)
 {
     if (!g_ahci_ready || !g_port || !buf) return false;
 
-    /* Copy caller's data into DMA buffer */
     memcpy(g_dma_buf, buf, AHCI_SECTOR_SIZE);
 
     /* Spin while drive is busy */
@@ -310,19 +298,16 @@ bool ahci_write_sector(uint32_t lba, const uint8_t *buf)
 
     g_port->is = g_port->is;
 
-    /* Setup Command Header (Slot 0) */
     g_cmd_list[0].cfl   = sizeof(fis_reg_h2d_t) / sizeof(uint32_t);
-    g_cmd_list[0].w     = 1; /* Write to device */
+    g_cmd_list[0].w     = 1;
     g_cmd_list[0].prdtl = 1;
     g_cmd_list[0].prdbc = 0;
 
-    /* Setup PRDT Entry 0 */
     g_cmd_tbl->prdt_entry[0].dba       = (uint32_t)g_dma_phys;
     g_cmd_tbl->prdt_entry[0].dbau      = (uint32_t)(g_dma_phys >> 32);
     g_cmd_tbl->prdt_entry[0].dbc       = AHCI_SECTOR_SIZE - 1;
     g_cmd_tbl->prdt_entry[0].reserved0 = 0;
 
-    /* Setup Command FIS */
     fis_reg_h2d_t *cmdfis = (fis_reg_h2d_t *)(&g_cmd_tbl->cfis[0]);
     memset(cmdfis, 0, sizeof(*cmdfis));
     cmdfis->fis_type = FIS_TYPE_REG_H2D;

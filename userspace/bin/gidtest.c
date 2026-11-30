@@ -1,33 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/*
- * gidtest — verifies process_t.gid / exfs_inode_t.group_gid / the
- * three-tier (owner/group/other) permission check added this session
- * actually work end-to-end. Modeled on chmodtest.c's structure.
- *
- * setgid() only works while still root (see sys_setgid()'s comment),
- * and this shell's interactive prompt has already dropped to
- * UID_DEFAULT_USER by the time a command line could run something --
- * so running `gidtest` from the interactive shell always fails every
- * setgid()-dependent check (inherits the shell's already-dropped
- * uid=1000). To actually verify this, spawn it from somewhere that's
- * still root: temporarily add a `start_daemon("gidtest",
- * "/bin/gidtest")` + `waitpid()` call in userspace/bin/init.c, right
- * after the auditd/httpd start_daemon() calls (before the shell is
- * spawned) -- init itself never calls setuid(), so anything it spawns
- * starts at UID_ROOT. Remove that block again once done; this isn't
- * meant to run on every boot in a normal build (see git history for
- * the exact snippet if needed again).
- *
- * There's no fork() on this kernel, so both the "same group ->
- * allowed" and "different group -> denied" cases are exercised
- * within this one process by creating two files under two different
- * gids *before* the one-way setuid() drop, then checking access to
- * both *after* dropping -- rather than needing two separate
- * processes with two different starting gids.
- */
-
 static void check(const char *label, int ok)
 {
     printf("[%s] %s\n", ok ? " OK " : "FAIL", label);

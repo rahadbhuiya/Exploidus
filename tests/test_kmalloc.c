@@ -74,7 +74,6 @@ static void test_oom(void)
     CHECK(fail == NULL, "allocating past OOM must return NULL, not crash/corrupt");
     printf("  (allocated %d blocks of 64B before OOM, heap=%dKB)\n", n, HEAP_SIZE / 1024);
 
-    /* free everything back, heap should fully recover */
     for (int i = 0; i < n; i++) kfree(ptrs[i]);
     void *p = kmalloc(HEAP_SIZE - 64);  /* should get back ~the whole heap as one block */
     CHECK(p != NULL, "heap should fully recover (coalesce back to ~one big block) after freeing everything");
@@ -134,11 +133,6 @@ static void test_fragmentation(void)
     }
     CHECK(n > 100, "should have filled heap with many small blocks");
 
-    /* Free every OTHER block -> checkerboard fragmentation. Total
-     * free bytes is ~half the heap, but no single free block is
-     * bigger than ~256B, since freed blocks are separated by
-     * still-used ones and adjacent-only coalescing can't merge
-     * across a used block. */
     for (int i = 0; i < n; i += 2) kfree(ptrs[i]);
 
     uint64_t total_free_approx = (uint64_t)(n / 2) * 256;

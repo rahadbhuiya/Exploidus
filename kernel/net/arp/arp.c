@@ -4,9 +4,7 @@
 #include "../../drivers/serial.h"
 #include <string.h>
 
-
 /*  ARP packet layout (RFC 826) */
-
 
 #define ARP_HTYPE_ETH  1
 #define ARP_PTYPE_IP4  0x0800
@@ -25,9 +23,7 @@ typedef struct __attribute__((packed)) {
     uint32_t   tpa;         /* target protocol address (net byte order) */
 } arp_pkt_t;
 
-
 /*  ARP cache */
-
 
 #define ARP_CACHE_SIZE  16
 #define ARP_TTL_TICKS   3000   /* ~30 seconds at 100 Hz */
@@ -50,7 +46,7 @@ void arp_init(void)
 
 static void arp_cache_update(ip4_t ip, mac_addr_t mac)
 {
-    /* Update existing entry */
+
     for (int i = 0; i < ARP_CACHE_SIZE; i++) {
         if (g_cache[i].valid && g_cache[i].ip == ip) {
             g_cache[i].mac = mac;
@@ -59,7 +55,6 @@ static void arp_cache_update(ip4_t ip, mac_addr_t mac)
         }
     }
 
-    /* Find free or oldest slot */
     int target = 0;
     uint32_t oldest_ttl = 0xFFFFFFFF;
     for (int i = 0; i < ARP_CACHE_SIZE; i++) {

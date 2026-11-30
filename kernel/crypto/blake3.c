@@ -121,11 +121,6 @@ void blake3_init(blake3_ctx_t *ctx)
     ctx->started     = 0;
 }
 
-/* Compress ctx->pending (ctx->pending_len bytes, zero-padded) as a
- * NON-final block and fold the result into ctx->chaining. Only ever
- * called from blake3_update for a block we already know isn't last
- * (more data has arrived after it) — the actual last block is handled
- * separately, inline, in blake3_final. */
 static void blake3_compress_intermediate(blake3_ctx_t *ctx)
 {
     uint8_t  padded_block[BLOCK_LEN];

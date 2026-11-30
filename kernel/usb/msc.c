@@ -38,7 +38,7 @@ bool usb_msc_bot_command(const usb_msc_ep_t *ep,
     cbw[9]  = (uint8_t)(data_len >> 8);
     cbw[10] = 0; cbw[11] = 0;
     cbw[12] = (data_len > 0 && data_in) ? 0x80 : 0x00;
-    cbw[13] = 0; /* LUN 0 */
+    cbw[13] = 0;
     cbw[14] = cdb_len;
     memcpy(&cbw[15], cdb, cdb_len);
 

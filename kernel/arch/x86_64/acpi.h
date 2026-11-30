@@ -5,7 +5,7 @@
 /* ACPI Table Structures */
 
 typedef struct {
-    char     signature[8];       /* "RSD PTR " */
+    char     signature[8];
     uint8_t  checksum;
     char     oem_id[6];
     uint8_t  revision;           /* 0 for ACPI 1.0, 2 for ACPI 2.0+ */
@@ -59,7 +59,7 @@ typedef struct {
 /* MADT Entry Type 2: Interrupt Source Override */
 typedef struct {
     acpi_madt_entry_header_t header;
-    uint8_t  bus_source;         /* 0 = ISA */
+    uint8_t  bus_source;
     uint8_t  irq_source;         /* Bus-relative IRQ */
     uint32_t global_system_interrupt;
     uint16_t flags;              /* Polarity & Trigger mode */
@@ -73,9 +73,9 @@ typedef struct {
     bool     initialized;
     uint32_t core_count;
     uint8_t  core_apic_ids[ACPI_MAX_CORES];
-    
+
     uint64_t lapic_address;
-    
+
     uint32_t ioapic_count;
     uint64_t ioapic_addresses[ACPI_MAX_IOAPIC];
     uint32_t ioapic_gsi_bases[ACPI_MAX_IOAPIC];

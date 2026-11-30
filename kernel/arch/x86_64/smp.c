@@ -59,12 +59,10 @@ void smp_ap_entry(void)
     /* Enable Local APIC on this core */
     apic_init_ap();
 
-    /* Initialize FPU/SSE for userspace math/crypto */
     fpu_init();
 
     uint8_t my_apic = apic_get_id();
 
-    /* Find our core slot */
     uint32_t my_cpu = 0;
     for (uint32_t i = 0; i < ACPI_MAX_CORES; i++) {
         if (g_acpi_info.core_apic_ids[i] == my_apic) {
@@ -117,11 +115,9 @@ void smp_init(void)
     serial_printdec(bsp_apic);
     serial_print(")\n");
 
-    /* Copy AP trampoline to physical address 0x8000 */
     size_t tramp_size = (size_t)(trampoline_end - trampoline_start);
     memcpy((void *)(uintptr_t)TRAMPOLINE_PHYS, trampoline_start, tramp_size);
 
-    /* Set up shared trampoline arguments */
     uint32_t *p_cr3 = (uint32_t *)(uintptr_t)(TRAMPOLINE_PHYS + (uintptr_t)((uint8_t *)&trampoline_cr3 - trampoline_start));
     uint64_t *p_stack = (uint64_t *)(uintptr_t)(TRAMPOLINE_PHYS + (uintptr_t)((uint8_t *)&trampoline_stack - trampoline_start));
     uint64_t *p_entry = (uint64_t *)(uintptr_t)(TRAMPOLINE_PHYS + (uintptr_t)((uint8_t *)&trampoline_entry - trampoline_start));
@@ -144,15 +140,12 @@ void smp_init(void)
         /* Assign top of dedicated per-core stack */
         *p_stack = (uint64_t)(uintptr_t)&g_ap_stacks[i][SMP_STACK_SIZE];
 
-        /* Step 1: Send INIT IPI (Assert) */
         apic_send_ipi(target_apic, 0x00004500);
         delay_io(20000); /* ~10 ms delay */
 
-        /* Step 2: Send Startup IPI (SIPI) with vector 0x08 -> 0x8000 */
         apic_send_ipi(target_apic, 0x00004600 | TRAMPOLINE_VECTOR);
         delay_io(500); /* ~200 us delay */
 
-        /* Step 3: Send second SIPI */
         apic_send_ipi(target_apic, 0x00004600 | TRAMPOLINE_VECTOR);
 
         /* Wait up to 50ms for AP to come online */

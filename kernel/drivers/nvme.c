@@ -110,7 +110,6 @@ static bool nvme_submit_admin_cmd(nvme_sqe_t *cmd, uint16_t *out_status)
     uint16_t cid = ++g_cmd_id;
     cmd->cid = cid;
 
-    /* Copy command into submission queue tail */
     memcpy(&g_admin_sq[g_admin_sq_tail], cmd, sizeof(nvme_sqe_t));
 
     /* Advance SQ tail and ring doorbell */
@@ -138,7 +137,6 @@ static bool nvme_submit_admin_cmd(nvme_sqe_t *cmd, uint16_t *out_status)
             /* Ring CQ doorbell */
             *nvme_cq_doorbell(0) = g_admin_cq_head;
 
-            /* Check status code (0 = success) */
             return ((status >> 1) == 0);
         }
         __asm__ volatile ("pause");
@@ -154,7 +152,6 @@ static bool nvme_submit_io_cmd(nvme_sqe_t *cmd, uint16_t *out_status)
     uint16_t cid = ++g_cmd_id;
     cmd->cid = cid;
 
-    /* Copy command into I/O submission queue tail */
     memcpy(&g_io_sq[g_io_sq_tail], cmd, sizeof(nvme_sqe_t));
 
     /* Advance SQ tail and ring doorbell */
@@ -227,7 +224,6 @@ void nvme_init(void)
 
     g_mmio = (volatile uint8_t *)(uintptr_t)mmio_phys;
 
-    /* Read Controller Capabilities */
     g_cap = nvme_read64(NVME_REG_CAP);
     uint32_t vs = nvme_read32(NVME_REG_VS);
     g_dstrd = 4 << ((g_cap >> 32) & 0x0F);
@@ -240,7 +236,6 @@ void nvme_init(void)
     serial_printhex((uint64_t)g_dstrd);
     serial_print(" bytes\n");
 
-    /* Reset / Disable controller if currently enabled */
     uint32_t cc = nvme_read32(NVME_REG_CC);
     if (cc & NVME_CC_EN) {
         nvme_write32(NVME_REG_CC, cc & ~NVME_CC_EN);
@@ -254,7 +249,6 @@ void nvme_init(void)
         __asm__ volatile ("pause");
     }
 
-    /* Allocate Admin Queues (4KB page each) */
     g_admin_sq_phys = pmm_alloc(ZONE_GREEN);
     g_admin_cq_phys = pmm_alloc(ZONE_GREEN);
     if (!g_admin_sq_phys || !g_admin_cq_phys) {
@@ -275,7 +269,6 @@ void nvme_init(void)
     uint32_t aqa = ((NVME_QUEUE_ENTRIES - 1) << 16) | (NVME_QUEUE_ENTRIES - 1);
     nvme_write32(NVME_REG_AQA, aqa);
 
-    /* Write Admin Queue Base Addresses */
     nvme_write64(NVME_REG_ASQ, g_admin_sq_phys);
     nvme_write64(NVME_REG_ACQ, g_admin_cq_phys);
 
@@ -299,7 +292,6 @@ void nvme_init(void)
         return;
     }
 
-    /* Allocate I/O Queues */
     g_io_sq_phys = pmm_alloc(ZONE_GREEN);
     g_io_cq_phys = pmm_alloc(ZONE_GREEN);
     g_dma_phys   = pmm_alloc(ZONE_GREEN);
@@ -321,7 +313,6 @@ void nvme_init(void)
     g_io_cq_head  = 0;
     g_io_cq_phase = 1;
 
-    /* Create I/O CQ 1 via Admin Command (Opcode 0x05) */
     nvme_sqe_t create_cq_cmd;
     memset(&create_cq_cmd, 0, sizeof(create_cq_cmd));
     create_cq_cmd.opcode = NVME_ADMIN_OP_CREATE_IO_CQ;
@@ -334,7 +325,6 @@ void nvme_init(void)
         return;
     }
 
-    /* Create I/O SQ 1 via Admin Command (Opcode 0x01) */
     nvme_sqe_t create_sq_cmd;
     memset(&create_sq_cmd, 0, sizeof(create_sq_cmd));
     create_sq_cmd.opcode = NVME_ADMIN_OP_CREATE_IO_SQ;

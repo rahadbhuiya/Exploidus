@@ -6,8 +6,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/*  framebuffer struct  */
-
 typedef struct {
     uint64_t addr;
     uint32_t width, height, pitch;
@@ -16,8 +14,6 @@ typedef struct {
 } framebuffer_t;
 
 extern framebuffer_t g_fb;
-
-/*  Exploidus Dark Theme colors  */
 
 /* Backgrounds */
 #define COL_BG_DESKTOP   0x0D1117   /* desktop wallpaper */
@@ -55,8 +51,6 @@ extern framebuffer_t g_fb;
 #define COL_TERM_PURPLE  0xA78BFA
 #define COL_TERM_CYAN    0x67E8F9
 #define COL_TERM_GRAY    0x8B949E
-
-/*  function declarations  */
 
 /* init */
 void     fb_init(uint64_t addr, uint32_t w, uint32_t h, uint32_t pitch, uint8_t bpp);

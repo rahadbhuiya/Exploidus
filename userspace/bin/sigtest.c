@@ -8,8 +8,6 @@
  * kill() (sys_kill, same file) all work.
  */
 
-/*  Test 1: cross-process kill()  */
-
 static void term_handler(int sig)
 {
     printf("child: caught signal %d, exiting cleanly\n", sig);
@@ -52,19 +50,6 @@ static void test_kill(void)
            "1 = timed out and never got signaled, -1 = no such child)\n",
            (long long)status);
 }
-
-/*  Test 2: signal resume via sigreturn()  */
-
-/*
- * Registers a SIGSEGV handler, then deliberately dereferences an
- * invalid pointer. The handler resumes the faulting instruction with
- * sigreturn() a few times in a row before finally exiting, so this
- * also proves resume is stable across repeated round trips and not
- * just a one-shot trick. If the handler never runs at all, you will
- * see the OS's own "[EXPLOIDUS] Killing faulting process" message
- * with no "Caught signal" line first, and signal delivery itself is
- * broken, not just resume.
- */
 
 static volatile int *bad_ptr = (volatile int *)0x1;
 static int hits = 0;

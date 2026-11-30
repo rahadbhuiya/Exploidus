@@ -66,7 +66,6 @@ bool udp_send(netif_t *iface, ip4_t dst_ip,
     netbuf_t *buf = netbuf_alloc();
     if (!buf) return false;
 
-    /* Copy payload */
     uint16_t payload_len = len;
     if (payload_len > NETBUF_CAP - NETBUF_HEADROOM - IP4_HDR_LEN
                     - (uint16_t)sizeof(eth_hdr_t) - UDP_HDR_LEN)

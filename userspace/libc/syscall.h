@@ -56,9 +56,6 @@ typedef uint32_t ip4_t;
 #define IP4(a,b,c,d) \
     (((uint32_t)(a)<<24)|((uint32_t)(b)<<16)|((uint32_t)(c)<<8)|(uint32_t)(d))
 
-
-/*  Raw syscall stubs  */
-
 static inline int64_t syscall0(uint64_t n)
 {
     int64_t r;
@@ -117,7 +114,6 @@ static inline int64_t syscall6(uint64_t n,
     return r;
 }
 
-/*  Process  */
 #ifndef __EXPLOIDUS_LIBC__
 static inline void exit(int code)
 {
@@ -130,7 +126,6 @@ static inline int64_t yield(void)         { return syscall0(SYS_YIELD); }
 static inline int64_t waitpid(int64_t p)  { return syscall1(SYS_WAITPID,(uint64_t)p); }
 static inline int64_t sleep_ticks(uint64_t t) { return syscall1(SYS_SLEEP,t); }
 
-/*  File I/O  */
 #define O_RDONLY  0
 #define O_WRONLY  1
 #define O_RDWR    2
@@ -144,7 +139,6 @@ static inline int open(const char *path, int flags)
 }
 static inline int close(int fd) { return (int)syscall1(SYS_CLOSE,(uint64_t)(int64_t)fd); }
 
-/*  I/O  */
 static inline ssize_t write(int fd, const void *buf, size_t n)
 {
     return (ssize_t)syscall3(SYS_WRITE,
@@ -156,7 +150,6 @@ static inline ssize_t read(int fd, void *buf, size_t n)
         (uint64_t)(int64_t)fd,(uint64_t)(uintptr_t)buf,(uint64_t)n);
 }
 
-/*  Memory  */
 static inline void *mmap(size_t len)
 {
     int64_t r = syscall2(SYS_MMAP, 0, (uint64_t)len);
@@ -167,7 +160,6 @@ static inline int munmap(void *addr, size_t len)
     return (int)syscall2(SYS_MUNMAP,(uint64_t)(uintptr_t)addr,(uint64_t)len);
 }
 
-/*  Audit log  */
 typedef struct { uint64_t timestamp; uint32_t pid; uint32_t event;
                  uint64_t arg0; uint64_t arg1; } audit_entry_user_t;
 
@@ -185,7 +177,6 @@ static inline int64_t audit_dump(cap_token_t cap,
     return r;
 }
 
-/*  Process table  */
 typedef struct { uint32_t pid; uint32_t parent_pid;
                  uint32_t state; uint32_t intent; uint64_t ticks_used; } proc_info_t;
 
@@ -194,7 +185,6 @@ static inline int64_t getprocs(proc_info_t *buf, uint64_t max)
     return syscall2(SYS_GETPROCS,(uint64_t)(uintptr_t)buf,max);
 }
 
-/*  Network  */
 static inline int xsocket(cap_token_t cap, int type)
 {
     return (int)syscall6(SYS_SOCKET,cap.upper,cap.lower,(uint64_t)type,0,0,0);
@@ -231,7 +221,6 @@ static inline void xclose(int fd)
 }
 static inline ip4_t getifaddr(void) { return (ip4_t)syscall0(SYS_GETIFADDR); }
 
-/*  String helpers  */
 #ifndef __EXPLOIDUS_LIBC__
 static inline size_t strlen(const char *s)
     { size_t n=0; while(*s++)n++; return n; }
@@ -273,7 +262,6 @@ static inline int fs_create(const char *path, int type)
                          (uint64_t)(uintptr_t)path, (uint64_t)type);
 }
 
-/*  Framebuffer  */
 static inline void fb_pixel(uint32_t x, uint32_t y, uint32_t color)
 {
     syscall3(SYS_FB_PIXEL, (uint64_t)x, (uint64_t)y, (uint64_t)color);
@@ -351,19 +339,6 @@ static inline int64_t spawn_intent(const char *path, uint64_t intent)
     return syscall2(SYS_SPAWN, (uint64_t)(uintptr_t)path, intent);
 }
 
-/*
- * execve() -- real POSIX exec: replaces the calling process's own
- * image with the program at *path*, passing argv/envp through. Same
- * PID, old memory freed. Unlike spawn()/spawn_args() above (which
- * start a new, separate process), a successful execve() never
- * returns to the caller at all -- the caller's own code is gone,
- * replaced by the new program. Only returns (with -1/-2) on failure,
- * in which case the calling process's image is unchanged.
- *
- * argv/envp are NULL-terminated arrays of NUL-terminated strings;
- * either may be passed as NULL (equivalent to an empty/absent list --
- * the kernel falls back to argv = [path] when argv is NULL).
- */
 #define SYS_EXECVE 98
 static inline int64_t execve(const char *path, const char *const argv[],
                               const char *const envp[])
@@ -401,7 +376,6 @@ static inline int getrandom(void *buf, uint64_t len)
     return (int)syscall2(SYS_GETRANDOM, (uint64_t)(uintptr_t)buf, len);
 }
 
-/*  lseek / stat / dup  */
 #define SEEK_SET 0
 #define SEEK_CUR 1
 #define SEEK_END 2
@@ -438,7 +412,6 @@ static inline int dup2(int oldfd, int newfd)
         (uint64_t)(int64_t)oldfd, (uint64_t)(int64_t)newfd);
 }
 
-/*  rahu package manager syscalls  */
 #define SYS_HTTP_GET    55
 #define SYS_FILE_WRITE  56
 #define SYS_BLAKE3      57
@@ -470,12 +443,7 @@ static inline int unlink(const char *path)
     return (int)syscall1(SYS_UNLINK, (uint64_t)(uintptr_t)path);
 }
 #define SYS_RENAME      90
-/* Real atomic rename() syscall wrapper -- kept here (not exposed as a
- * plain "rename" symbol) because stdio.c already defines the libc
- * entry point named `rename`, previously a cp+delete fallback since
- * no atomic rename syscall existed. stdio.c's rename() now calls this
- * directly instead of doing its own syscall2(), so there is exactly
- * one `rename` symbol in the final libc. */
+
 static inline int __sys_rename(const char *old_path, const char *new_path)
 {
     return (int)syscall2(SYS_RENAME,
@@ -542,7 +510,6 @@ static inline int getcwd(char *buf, uint64_t size)
     return (int)syscall2(SYS_GETCWD, (uint64_t)(uintptr_t)buf, size);
 }
 
-/*  CNSL security commands  */
 static inline int cnsl_unblock_ip(uint32_t ip)
 {
     return (int)syscall1(SYS_CNSL_UNBLOCK, (uint64_t)ip);
@@ -582,8 +549,6 @@ static inline void fb_rrect(int x, int y, int w, int h, int r, uint32_t color)
              (uint64_t)(int64_t)w, (uint64_t)(int64_t)h,
              (uint64_t)(int64_t)r, (uint64_t)color);
 }
-
-/*  GUI: IPC  */
 
 /*
  * ipc_msg_t — userspace mirror of kernel ipc_msg_t.
@@ -630,8 +595,6 @@ static inline int64_t ipc_recv_nb(ipc_msg_t *msg)
     return syscall1(SYS_IPC_RECV_NB, (uint64_t)(uintptr_t)msg);
 }
 
-/*  GUI: SHM  */
-
 /*
  * shm_create — allocate 'size' bytes of shared memory.
  * Returns shm_id (> 0) on success, 0 on failure.
@@ -673,7 +636,6 @@ static inline int64_t shm_destroy(uint32_t shm_id)
     return syscall1(SYS_SHM_DESTROY, (uint64_t)shm_id);
 }
 
-/*  Common IPC message types (GUI protocol)  */
 /* Apps and the compositor will use these type codes in ipc_msg_t.type */
 #define IPC_MSG_PING          0x01   /* liveness check                   */
 #define IPC_MSG_PONG          0x02   /* liveness reply                   */
@@ -689,10 +651,8 @@ static inline int64_t shm_destroy(uint32_t shm_id)
 #define IPC_MSG_MOUSE_MOVE    0x32   /* compositor → app: mouse moved    */
 #define IPC_MSG_MOUSE_BTN     0x33   /* compositor → app: button event   */
 
-/*  GUI syscall numbers  */
 #define SYS_FB_CONSOLE_SET 68
 
-/*  GUI mode control  */
 /*
  * fb_console_set(0) — disable text console, compositor owns screen
  * fb_console_set(1) — re-enable text console (server/fallback mode)
@@ -786,14 +746,6 @@ static inline int64_t sigaction_raw(int signum, uint64_t handler)
 
 #define SYS_SIGRETURN 81
 
-/*
- * sigreturn_raw -- tells the kernel to restore the register state it
- * saved when it redirected execution into a signal handler, and
- * resume the interrupted code. Called by sigreturn() in signal.c;
- * most code should just call sigreturn() instead. Never returns on
- * success (the kernel jumps straight back to the faulting
- * instruction instead of returning through this syscall).
- */
 static inline int64_t sigreturn_raw(void)
 {
     return syscall0(SYS_SIGRETURN);
@@ -911,15 +863,6 @@ static inline int setuid(uint32_t new_uid)
     return (int)syscall1(SYS_SETUID, (uint64_t)new_uid);
 }
 
-/*
- * getuid — a real syscall round-trip, not a locally cached value.
- * (A locally cached static would be tempting to avoid the syscall
- * cost, but a "static" variable in a header gets a SEPARATE copy per
- * translation unit under internal linkage -- setuid() updating it in
- * one .c file wouldn't be visible to getuid() called from a
- * different .c file in the same process. Not worth the bug for a
- * syscall this cheap and this rarely called.)
- */
 static inline uint32_t getuid(void)
 {
     return (uint32_t)syscall0(SYS_GETUID);
@@ -932,13 +875,6 @@ static inline uint32_t getuid(void)
 #define GID_ROOT         0
 #define GID_DEFAULT_USER 1000
 
-/*
- * setgid — voluntary group assignment, mirroring setuid()'s rule:
- * only callable while still at UID_ROOT (so the correct drop order
- * is setgid() then setuid() -- see sys_setgid()'s comment in
- * kernel/syscall/table.c for why). Not a real login/group-membership
- * system, no /etc/group, no supplementary groups.
- */
 static inline int setgid(uint32_t new_gid)
 {
     return (int)syscall1(SYS_SETGID, (uint64_t)new_gid);

@@ -24,10 +24,6 @@ static volatile ip4_t  g_dns_result  = 0;
 static volatile int    g_dns_done    = 0;
 static volatile uint16_t g_dns_txid = 0;
 
-/* -----------------------------------------------------------------------
- * Encode a dotted hostname into DNS wire format (length-prefixed labels).
- * Returns the number of bytes written into buf.
- * ----------------------------------------------------------------------- */
 static uint16_t dns_encode_name(const char *hostname, uint8_t *buf)
 {
     uint16_t pos = 0;
@@ -45,7 +41,7 @@ static uint16_t dns_encode_name(const char *hostname, uint8_t *buf)
     return pos;
 }
 
-/* 
+/*
  udp_bind callback — called from the interrupt/poll path when a UDP
  packet arrives on DNS_SRC_PORT.
 */
@@ -57,7 +53,6 @@ static void dns_recv_cb(netif_t *iface, ip4_t src_ip, uint16_t src_port,
     /* Minimum DNS header: 12 bytes */
     if (len < 12) return;
 
-    /* Check transaction ID matches */
     uint16_t txid = (uint16_t)((data[0] << 8) | data[1]);
     if (txid != g_dns_txid) return;
 
@@ -142,7 +137,6 @@ ip4_t dns_resolve(const char *hostname)
     /* Register UDP listener (idempotent: re-bind if already bound) */
     udp_bind(DNS_SRC_PORT, dns_recv_cb);
 
-    /* Build DNS query packet */
     uint8_t pkt[280];
     memset(pkt, 0, sizeof(pkt));
     uint16_t pos = 0;
@@ -150,16 +144,15 @@ ip4_t dns_resolve(const char *hostname)
     /* Header */
     pkt[pos++] = (uint8_t)(txid >> 8);
     pkt[pos++] = (uint8_t)(txid);
-    pkt[pos++] = 0x01;  /* QR=0 RD=1 */
+    pkt[pos++] = 0x01;
     pkt[pos++] = 0x00;
-    pkt[pos++] = 0x00; pkt[pos++] = 0x01;  /* QDCOUNT=1 */
-    pkt[pos++] = 0x00; pkt[pos++] = 0x00;  /* ANCOUNT=0 */
-    pkt[pos++] = 0x00; pkt[pos++] = 0x00;  /* NSCOUNT=0 */
-    pkt[pos++] = 0x00; pkt[pos++] = 0x00;  /* ARCOUNT=0 */
+    pkt[pos++] = 0x00; pkt[pos++] = 0x01;
+    pkt[pos++] = 0x00; pkt[pos++] = 0x00;
+    pkt[pos++] = 0x00; pkt[pos++] = 0x00;
+    pkt[pos++] = 0x00; pkt[pos++] = 0x00;
 
     pos += dns_encode_name(hostname, pkt + pos);
 
-    /* QTYPE=A QCLASS=IN */
     pkt[pos++] = 0x00; pkt[pos++] = 0x01;
     pkt[pos++] = 0x00; pkt[pos++] = 0x01;
 

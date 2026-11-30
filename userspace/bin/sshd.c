@@ -1,36 +1,4 @@
-/*
- * sshd.c — Exploidus SSH daemon (identification exchange, KEXINIT
- * negotiation, curve25519-sha256 key exchange, encrypted transport;
- * no user authentication yet)
- *
- * Listens on port 22, accepts TCP connections, then runs the
- * plaintext part of an SSH 2.0 handshake:
- *
- *   1. identification strings (RFC 4253 §4.2)
- *   2. SSH_MSG_KEXINIT algorithm negotiation (§7.1) against the one
- *      algorithm this daemon supports per category
- *      (curve25519-sha256 / ssh-ed25519 / chacha20-poly1305@openssh.com
- *      — see sshd_packet.c)
- *   3. SSH_MSG_KEX_ECDH_INIT / KEX_ECDH_REPLY / NEWKEYS (RFC 8731):
- *      ephemeral X25519, exchange hash, ed25519 host-key signature,
- *      and RFC 4253 §7.2 derivation of the two cipher keys
- *      (see sshd_kex.c)
- *
- *   4. After NEWKEYS the connection is encrypted with OpenSSH's
- *      chacha20-poly1305@openssh.com packet format (two keys,
- *      sequence-number nonce, encrypted length field — NOT the RFC
- *      8439 AEAD in kernel/crypto/chacha20poly1305.c; see
- *      sshd_packet.c) with kex-strict (Terrapin) countermeasures.
- *   5. SSH_MSG_SERVICE_REQUEST("ssh-userauth") is accepted, and the
- *      first SSH_MSG_USERAUTH_REQUEST is answered with an honest
- *      SSH_MSG_DISCONNECT: there is no authentication yet, and this
- *      daemon never advertises a method it can't verify.
- *
- * Host key: a 32-byte ed25519 seed persisted at SSHD_HOSTKEY_PATH
- * (generated from getrandom() on first start). If the file can't be
- * created the key is ephemeral for this run, and sshd says so — a
- * client will then see a different host key after every restart.
- */
+
 
 #include "../libc/syscall.h"
 #include "sshd_packet.h"
@@ -82,8 +50,6 @@ static int parse_protoversion(const char *line, char *out, int outsz)
     if (*p != '-') return -1;
     return 0;
 }
-
-/* ---- host key: load or generate+persist, print fingerprint ---- */
 
 static ssh_hostkey_t g_hostkey;
 
@@ -160,14 +126,6 @@ static void hostkey_init(void)
     println(fp);
 }
 
-/* ---- identification line: read exactly one line, nothing past it ---- */
-
-/* Reads one LF-terminated line a byte at a time. Reading in bulk
- * would swallow the start of the client's KEXINIT when it arrives
- * in the same TCP segment as the identification string, and
- * ssh_packet_recv() would then see a stream that starts mid-packet.
- * Strips CR LF, NUL-terminates, returns the length, or -1 on
- * close / error / a line over RFC 4253 §4.2's 255-byte limit. */
 static int read_id_line(cap_token_t cap, int conn, char *buf, int bufsz)
 {
     int n = 0;
@@ -184,8 +142,6 @@ static int read_id_line(cap_token_t cap, int conn, char *buf, int bufsz)
     }
     return -1;
 }
-
-/* ---- encrypted session: service request, then (honestly) no auth ---- */
 
 #define SSH_MSG_DISCONNECT       1
 #define SSH_MSG_IGNORE           2
@@ -378,7 +334,6 @@ static void handle_connection(cap_token_t cap, int conn)
         return;
     }
 
-    /* ---- KEXINIT exchange (RFC 4253 §7.1) ---- */
     ssh_transport_t t;
     ssh_transport_init(&t, cap, conn);
 
@@ -431,7 +386,6 @@ static void handle_connection(cap_token_t cap, int conn)
         }
     }
 
-    /* ---- curve25519-sha256 key exchange (RFC 8731) ---- */
     ssh_keys_t keys;
     int kex_ok = ssh_kex_ecdh_server(&t,
         (const uint8_t *)client_id, (uint32_t)id_len,

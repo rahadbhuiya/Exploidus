@@ -11,20 +11,9 @@
 #include "../fs/vfs/vfs.h"
 #include <string.h>
 
-/* Same cap as sys_execv()'s in-memory ELF buffer (kernel/syscall/table.c)
- * -- kept identical so both exec paths accept the same maximum binary
- * size until there's a real reason for them to differ. */
 #define EXECVE_MAX_IMAGE (640 * 1024)
 
 #define PAGE_SIZE 4096UL
-
-
-/*  Helper: walk and free an entire user-space address space            */
-/*                                                                       */
-/*  Only pages NOT present in the kernel PML4 are freed.               */
-/*  Kernel half (entries 256-511) and any kernel-owned low entries      */
-/*  are shared — never touched.                                         */
-
 
 static void free_user_address_space(uint64_t pml4_phys)
 {
@@ -34,7 +23,7 @@ static void free_user_address_space(uint64_t pml4_phys)
 
     for (int p4 = 0; p4 < 256; p4++) {
         if (!(pml4[p4] & 1)) continue;
-        /* Skip entries shared with the kernel PML4 */
+
         if (pml4[p4] == kpml4[p4]) continue;
 
         uint64_t pdpt_phys = pml4[p4] & VMM_ADDR_MASK;
@@ -65,13 +54,6 @@ static void free_user_address_space(uint64_t pml4_phys)
     pmm_free(pml4_phys);
 }
 
-
-/*
- * fork_child_entry -- the first code a freshly-forked child runs.
- * A process normally only ever enters userspace through
- * jump_to_userspace() (jump_userspace.asm), called directly right
- * after exec()/spawn() load an ELF. A forked child has no such call
- */
 void fork_child_entry(void)
 {
     interrupt_frame_t frame = g_current_proc->fork_frame;
@@ -79,17 +61,9 @@ void fork_child_entry(void)
     __builtin_unreachable();
 }
 
-/*  fork()     */
-
-
 int64_t sys_fork_impl(syscall_frame_t *f)
 {
-    /*
- * Capture the callee-saved registers (rbx/rbp/r12-r15) as the
- * very first thing this function does, before any other C code
- * has a chance to use them as scratch space. entry.asm's syscall
- * prologue never touches these, and the C ABI guarantees any C
- */
+
     uint64_t saved_rbx, saved_rbp, saved_r12, saved_r13, saved_r14, saved_r15;
     __asm__ volatile (
         "mov %%rbx, %0\n\t"
@@ -112,12 +86,6 @@ int64_t sys_fork_impl(syscall_frame_t *f)
         return -1;
     }
 
-    /*
- * Build the register state the child resumes userspace with:
- * identical to the parent's at the moment of this syscall, except
- * rax = 0 (fork()'s return value in the child). rcx is left as a
- * plain general-purpose slot here, not the return address -- the
- */
     child->fork_frame.r15    = saved_r15;
     child->fork_frame.r14    = saved_r14;
     child->fork_frame.r13    = saved_r13;
@@ -132,12 +100,12 @@ int64_t sys_fork_impl(syscall_frame_t *f)
     child->fork_frame.rdx    = f->rdx;
     child->fork_frame.rcx    = f->rcx;
     child->fork_frame.rbx    = saved_rbx;
-    child->fork_frame.rax    = 0; /* fork() returns 0 in the child */
-    child->fork_frame.rip    = f->rcx;    /* same instruction as parent */
-    child->fork_frame.cs     = 0x23;      /* user code, see jump_userspace.asm */
+    child->fork_frame.rax    = 0;
+    child->fork_frame.rip    = f->rcx;
+    child->fork_frame.cs     = 0x23;
     child->fork_frame.rflags = f->r11;
     child->fork_frame.rsp    = f->user_rsp;
-    child->fork_frame.ss     = 0x1B;      /* user data, see jump_userspace.asm */
+    child->fork_frame.ss     = 0x1B;
 
     child->context.rip = (uint64_t)(uintptr_t)fork_child_entry;
 
@@ -145,12 +113,6 @@ int64_t sys_fork_impl(syscall_frame_t *f)
     __asm__ volatile ("mov %%cr3, %0" : "=r"(parent_pml4_phys));
     parent_pml4_phys &= VMM_ADDR_MASK;
 
-    /*
- * BUG FIX: everything below walks page tables and copies pages by
- * dereferencing raw physical addresses (pmm_alloc() results, the
- * parent's own table entries) as plain kernel pointers. That only
- * works while the kernel's own raw PML4 is active, which has a
- */
     uint64_t kpml4_phys = vmm_get_kernel_pml4();
     __asm__ volatile ("mov %0, %%cr3" :: "r"(kpml4_phys) : "memory");
 
@@ -165,23 +127,12 @@ int64_t sys_fork_impl(syscall_frame_t *f)
     uint64_t *child_pml4  = (uint64_t *)(uintptr_t)child_pml4_phys;
     uint64_t *kpml4       = (uint64_t *)(uintptr_t)kpml4_phys;
 
-    /*
-     * FIX: Start by copying ALL 512 entries from the kernel PML4.
-     * This ensures the kernel's low-half mappings (entry 0, where the
-     * kernel code lives at ~0x100000) are present in the child's page
-     * table alongside the upper-half kernel entries (256-511).
-     * Without this, any exception in the child kills the kernel too.
-     */
     for (int i = 0; i < 512; i++)
         child_pml4[i] = kpml4[i];
 
-    /*
-     * Deep-copy only pages that belong to the parent's user address
-     * space — i.e. low-half entries that differ from the kernel PML4.
-     */
     for (int p4 = 0; p4 < 256; p4++) {
         if (!(parent_pml4[p4] & 1)) continue;
-        /* Skip entries inherited from the kernel PML4 */
+
         if (parent_pml4[p4] == kpml4[p4]) continue;
 
         uint64_t child_pdpt_phys = pmm_alloc(ZONE_GREEN);
@@ -240,21 +191,12 @@ int64_t sys_fork_impl(syscall_frame_t *f)
 
     child->cr3 = child_pml4_phys;
 
-    /* Done touching physical memory directly: back to the parent's
-     * own page tables before anything below (or the caller, once this
-     * syscall returns) runs. */
     __asm__ volatile ("mov %0, %%cr3" :: "r"(parent_pml4_phys) : "memory");
 
     memcpy(child->caps, parent->caps,
            parent->cap_count * sizeof(cap_entry_t));
     child->cap_count = parent->cap_count;
 
-    /*
- * context.rip is already fork_child_entry, set above -- only rsp
- * needs fixing up here, to the child's own fresh kernel stack
- * (context.rsp is a kernel-stack pointer used by context_switch
- * to resume this process's C call chain, unrelated to
- */
     child->context.rsp = child->kernel_stack_top;
 
     child->state = PROC_READY;
@@ -279,10 +221,6 @@ oom:
     return -1;
 }
 
-
-/*  exec()    */
-
-
 int64_t sys_exec_impl(const uint8_t *elf_data, uint64_t elf_size)
 {
     if (!g_current_proc) return -1;
@@ -304,22 +242,10 @@ int64_t sys_exec_impl(const uint8_t *elf_data, uint64_t elf_size)
     serial_printhex(entry);
     serial_print("\n");
 
-    /*
-     * FIX: Do NOT switch CR3 here. jump_to_userspace() does the CR3
-     * switch internally, right before iretq, while still executing
-     * on the kernel stack. Switching CR3 here would immediately
-     * unmap the kernel code (including jump_to_userspace itself),
-     * causing an instant instruction-fetch page fault.
-     */
     __asm__ volatile("cli\njmp jump_to_userspace\n" : : "D"(entry),"S"(stk_top),"d"(new_pml4));
 
-    /* unreachable */
     return 0;
 }
-
-
-/*  execve()   */
-
 
 int64_t sys_execve_impl(const char *path, const char **argv,
                          const char **envp)
@@ -329,12 +255,6 @@ int64_t sys_execve_impl(const char *path, const char **argv,
 
     uint64_t old_cr3 = g_current_proc->cr3;
 
-    /*
- * elf_load() (kernel/elf/elf.c) writes segment data and the new
- * stack straight into ZONE_RED physical pages via a raw kernel
- * pointer cast -- e.g. memset((void*)phys, ...) -- with no
- * virtual-address translation. That only works with a full
- */
     uint64_t kpml4_phys = vmm_get_kernel_pml4();
     __asm__ volatile ("mov %0, %%cr3" :: "r"(kpml4_phys) : "memory");
 
@@ -368,24 +288,12 @@ int64_t sys_execve_impl(const char *path, const char **argv,
     }
     kfree(buf);
 
-    /*
- * Point of no return: the new image is fully built and valid.
- * Free the OLD image's address space now -- this is what makes
- * this a real execve() rather than spawn()-with-extra-steps: the
- * process keeps its PID, but its previous memory is actually
- */
     free_user_address_space(old_cr3);
 
     g_current_proc->cr3            = new_pml4;
     g_current_proc->user_entry     = entry;
     g_current_proc->user_stack_top = stk_top;
 
-    /*
-     * POSIX execve() semantics: a new program image starts with
-     * default signal dispositions, not the old program's handler
-     * table (whose addresses belong to memory that no longer
-     * exists), and with no signal-handler frame in flight.
-     */
     for (int i = 0; i < 16; i++) g_current_proc->sig_handlers[i] = 0;
     g_current_proc->sig_in_progress  = false;
     g_current_proc->pending_signals  = 0;
@@ -398,20 +306,11 @@ int64_t sys_execve_impl(const char *path, const char **argv,
     serial_printhex(entry);
     serial_print("\n");
 
-    /*
-     * Do NOT switch CR3 here -- jump_to_userspace() does it
-     * internally, right before iretq, while still executing on the
-     * kernel stack (same reasoning as sys_exec_impl() above).
-     */
     __asm__ volatile("cli\njmp jump_to_userspace\n"
                       : : "D"(entry), "S"(stk_top), "d"(new_pml4));
 
     __builtin_unreachable();
 }
-
-
-/*  waitpid()   */
-
 
 int64_t sys_waitpid_impl(uint32_t pid)
 {
@@ -426,13 +325,7 @@ int64_t sys_waitpid_impl(uint32_t pid)
     if (!child) return -1;
     int code = child->exit_code;
 
-    /*
- * BUG FIX: reaping a zombie used to just mark the slot UNUSED and
- * drop the pid -- the child's own address space (child->cr3) was
- * never freed, anywhere. proc_exit() (kernel/proc/process.c)
- * releases IPC/FPU state and fds, but not the page tables or the
- */
-    if (child->cr3) {
+    if (child->cr3 && !child->is_thread) {
         uint64_t caller_cr3 = g_current_proc ? g_current_proc->cr3 : 0;
         uint64_t kpml4_phys = vmm_get_kernel_pml4();
         __asm__ volatile ("mov %0, %%cr3" :: "r"(kpml4_phys) : "memory");

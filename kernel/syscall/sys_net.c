@@ -12,7 +12,6 @@
 
 int icmp_send_echo(uint32_t dst, uint16_t seq);
 
-
 static bool net_cap_check(syscall_frame_t *f, uint64_t required_rights)
 {
     if (!g_current_proc) return false;
@@ -21,15 +20,12 @@ static bool net_cap_check(syscall_frame_t *f, uint64_t required_rights)
     return broker_check(g_current_proc->pid, tok, required_rights);
 }
 
-
-
 int64_t sys_socket(syscall_frame_t *f)
 {
     if (!net_cap_check(f, CAP_RIGHT_NET_SEND | CAP_RIGHT_NET_RECV)) return -1;
     sock_type_t type = (sock_type_t)f->rdx;
     return (int64_t)net_socket(type);
 }
-
 
 int64_t sys_bind(syscall_frame_t *f)
 {
@@ -38,7 +34,6 @@ int64_t sys_bind(syscall_frame_t *f)
     return (int64_t)net_bind(sock_fd, port);
 }
 
-
 int64_t sys_connect(syscall_frame_t *f)
 {
     if (!net_cap_check(f, CAP_RIGHT_NET_SEND)) return -1;
@@ -46,20 +41,17 @@ int64_t sys_connect(syscall_frame_t *f)
     return (int64_t)net_connect(sock_fd, ip, port);
 }
 
-
 int64_t sys_listen(syscall_frame_t *f)
 {
     if (!net_cap_check(f, CAP_RIGHT_NET_BIND)) return -1;
     return (int64_t)net_listen((int)(int64_t)f->rdx);
 }
 
-
 int64_t sys_accept(syscall_frame_t *f)
 {
     if (!net_cap_check(f, CAP_RIGHT_NET_RECV)) return -1;
     return (int64_t)net_accept((int)(int64_t)f->rdx);
 }
-
 
 int64_t sys_net_send(syscall_frame_t *f)
 {
@@ -69,7 +61,6 @@ int64_t sys_net_send(syscall_frame_t *f)
     return (int64_t)net_send(sock_fd, buf, len);
 }
 
-
 int64_t sys_net_recv(syscall_frame_t *f)
 {
     if (!net_cap_check(f, CAP_RIGHT_NET_RECV)) return -1;
@@ -78,18 +69,15 @@ int64_t sys_net_recv(syscall_frame_t *f)
     return (int64_t)net_recv(sock_fd, buf, len);
 }
 
-
 int64_t sys_net_close(syscall_frame_t *f)
 {
     net_socket_close((int)(int64_t)f->rdx); return 0;
 }
 
-
 int64_t sys_getifaddr(syscall_frame_t *f)
 {
     (void)f; netif_t *iface = netif_default(); if (!iface) return -1; return (int64_t)iface->ip;
 }
-
 
 int64_t sys_ping(syscall_frame_t *f)
 {
@@ -102,14 +90,11 @@ int64_t sys_ping(syscall_frame_t *f)
     return r;
 }
 
-
 int64_t sys_cnsl_unblock(syscall_frame_t *f)
 { bool ok = cnsl_unblock((uint32_t)f->rdi); return ok ? 0 : -1; }
 
-
 int64_t sys_cnsl_block_ttl(syscall_frame_t *f)
 { return (int64_t)cnsl_get_block_ttl((uint32_t)f->rdi); }
-
 
 int64_t sys_cnsl_list(syscall_frame_t *f)
 {
@@ -119,8 +104,6 @@ int64_t sys_cnsl_list(syscall_frame_t *f)
     if (!uptr_ok(f->rdi, bytes)) return -1;
     return (int64_t)cnsl_list((cnsl_list_entry_t *)(uintptr_t)f->rdi, (uint16_t)max);
 }
-
-
 
 int64_t sys_http_get(syscall_frame_t *f)
 {
@@ -197,8 +180,6 @@ int64_t sys_http_get(syscall_frame_t *f)
     }
     net_socket_close(sock); return total;
 }
-
-
 
 int64_t sys_http_download(syscall_frame_t *f)
 {
@@ -293,5 +274,4 @@ int64_t sys_http_download(syscall_frame_t *f)
     if(hash_out)blake3_final(&hash_ctx,hash_out);
     return total;
 }
-
 

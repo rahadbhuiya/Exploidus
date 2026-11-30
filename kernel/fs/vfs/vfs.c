@@ -38,7 +38,6 @@ void vfs_init(void)
     g_cwd = NULL;
 }
 
-/*  SAFE MOUNT  */
 int vfs_mount(const char *mountpoint, vfs_node_t *root)
 {
     if (!mountpoint || !root)
@@ -63,12 +62,6 @@ int vfs_mount(const char *mountpoint, vfs_node_t *root)
     return 0;
 }
 
-/*  SAFE LOOKUP  */
-/* Symlinks are followed transitively by vfs_lookup() (the common
- * case: open/read/write/etc. through a link should just work). Bound
- * the chain against a cycle (a -> b -> a) or an absurdly long chain --
- * matches the spirit of a real ELOOP limit, just a smaller number
- * since nothing on this kernel needs deep symlink chains. */
 #define VFS_SYMLINK_MAX_DEPTH 8
 
 static vfs_node_t *vfs_lookup_impl(const char *path, bool follow_last, int depth)
@@ -150,11 +143,7 @@ static vfs_node_t *vfs_lookup_impl(const char *path, bool follow_last, int depth
         if (next && next->type == VFS_SYMLINK) {
             bool is_last_component = (*slash == '\0');
             if (!is_last_component || follow_last) {
-                /* Intermediate symlinks are always followed (the
-                 * walk can't continue through a directory component
-                 * otherwise); the final component follows only when
-                 * the caller asked for that (vfs_lookup() does,
-                 * vfs_lookup_link() doesn't). */
+
                 if (!next->ops || !next->ops->read) {
                     if (next->parent != NULL) { kfree(next->fs_data); kfree(next); }
                     return NULL;
@@ -166,13 +155,7 @@ static vfs_node_t *vfs_lookup_impl(const char *path, bool follow_last, int depth
                 target[n] = '\0';
 
                 if (target[0] != '/') {
-                    /* Relative symlink targets aren't resolved (a
-                     * scope limitation, not a crash) -- treating a
-                     * relative target as relative to the link's own
-                     * directory would need that directory's path
-                     * threaded through here, which nothing in this
-                     * walk currently tracks. Absolute targets (the
-                     * common case for this shell's usage) work. */
+
                     return NULL;
                 }
 
@@ -210,7 +193,6 @@ vfs_node_t *vfs_lookup_link(const char *path)
     return vfs_lookup_impl(path, false, 0);
 }
 
-/*  SAFE OPEN  */
 int vfs_open(const char *path, uint32_t flags)
 {
     vfs_node_t *node = vfs_lookup(path);
@@ -239,10 +221,10 @@ int vfs_open(const char *path, uint32_t flags)
                         (caller_uid == node->owner_uid);
         bool is_group = !is_owner && (caller_gid == node->group_gid);
 
-        uint32_t access = flags & 0x3; /* O_RDONLY=0, O_WRONLY=1, O_RDWR=2 */
-        bool wants_read  = (access == 0 /*O_RDONLY*/ || access == 2 /*O_RDWR*/);
-        bool wants_write = (access == 1 /*O_WRONLY*/ || access == 2 /*O_RDWR*/) ||
-                            (flags & 0x400 /*O_APPEND*/);
+        uint32_t access = flags & 0x3;
+        bool wants_read  = (access == 0  || access == 2 );
+        bool wants_write = (access == 1  || access == 2 ) ||
+                            (flags & 0x400 );
 
         uint32_t read_bit  = is_owner ? 0400 : is_group ? 0040 : 0004;
         uint32_t write_bit = is_owner ? 0200 : is_group ? 0020 : 0002;
@@ -293,7 +275,6 @@ int vfs_open(const char *path, uint32_t flags)
     return -1;
 }
 
-/*  SAFE CLOSE  */
 int vfs_close(int fd)
 {
     if (fd < 0 || fd >= VFS_MAX_FDS)
@@ -343,7 +324,6 @@ void vfs_close_all_for_pid(uint32_t pid)
     }
 }
 
-/*  SAFE READ  */
 int64_t vfs_read(int fd, void *buf, uint64_t len)
 {
     if (fd < 0 || fd >= VFS_MAX_FDS || !g_fds[fd].active)
@@ -362,7 +342,6 @@ int64_t vfs_read(int fd, void *buf, uint64_t len)
     return n;
 }
 
-/*  SAFE WRITE  */
 int64_t vfs_write(int fd, const void *buf, uint64_t len)
 {
     if (fd < 0 || fd >= VFS_MAX_FDS || !g_fds[fd].active)
@@ -447,7 +426,6 @@ int vfs_create(const char *path, uint8_t type)
     /* FIM: check if new file is in a watched path */
     fim_on_create(path);
 
-    /* Open the new file and return fd */
     for (int i = 3; i < VFS_MAX_FDS; i++) {
         if (!g_fds[i].active) {
             if (newnode->ops && newnode->ops->open)
@@ -625,12 +603,7 @@ int vfs_rename(const char *old_path, const char *new_path)
     }
 
     int result = -1;
-    /* Same filesystem check: comparing ops tables is a cheap proxy for
-     * "same driver", and combined with rename only ever being called
-     * on nodes that came out of vfs_lookup() (always resolved through
-     * whichever single vfs_node_t mount root owns that ops table),
-     * this is sufficient here -- ExFS is the only filesystem with a
-     * writable rename op today. */
+
     if (old_dir->ops && old_dir->ops->rename && old_dir->ops == new_dir->ops) {
         result = old_dir->ops->rename(old_dir, old_name, new_dir, new_name);
     }
@@ -686,22 +659,18 @@ int vfs_chdir(const char *path)
 
     /* Convert relative path to absolute */
     if (path[0] != '/') {
-        /* build absolute path from cwd */
+
         if (g_cwd && g_cwd->name[0]) {
             /* Try /mountpoint/path */
             abspath[0] = '/';
             abspath[1] = '\0';
-            /* find cwd path by checking mounts */
+
             for (int i = 0; i < g_mount_count; i++) {
                 if (!g_mounts[i].active) continue;
 
                 bool mount_matches = (g_mounts[i].root == g_cwd);
                 if (!mount_matches) {
-                    /* This was previously just `... ->lookup(root, path)`
-                     * used as a truthy check, discarding the returned
-                     * node every time — leaking one node per mount on
-                     * every single relative cd. Free it immediately
-                     * since it's only needed as an existence probe. */
+
                     vfs_node_t *probe = g_mounts[i].root->ops->lookup(g_mounts[i].root, path);
                     if (probe) {
                         mount_matches = true;
@@ -710,7 +679,7 @@ int vfs_chdir(const char *path)
                 }
 
                 if (mount_matches) {
-                    /* build /mountpoint/path */
+
                     uint64_t mlen = strlen(g_mounts[i].mountpoint);
                     uint64_t plen = strlen(path);
                     if (mlen + plen + 2 < 512) {
@@ -765,7 +734,7 @@ int vfs_getcwd(char *buf, uint64_t size)
         buf[1] = '\0';
         return 0;
     }
-    /* build path by walking parent chain */
+
     static char tmp[1024];
     int pos = 0;
     vfs_node_t *node = g_cwd;

@@ -7,7 +7,6 @@
 #include "stdarg.h"
 #include "syscall.h"
 
-/*  FILE objects for stdin/stdout/stderr  */
 static FILE _stdin  = { 0, 0, 0, -1 };
 static FILE _stdout = { 1, 0, 0, -1 };
 static FILE _stderr = { 2, 0, 0, -1 };
@@ -15,7 +14,6 @@ FILE *stdin  = &_stdin;
 FILE *stdout = &_stdout;
 FILE *stderr = &_stderr;
 
-/*  Low level  */
 int fputc(int c, FILE *f)
 {
     char ch = (char)c;
@@ -41,7 +39,6 @@ int puts(const char *s)
 
 int fflush(FILE *f) { (void)f; return 0; }
 
-/*  vsnprintf  */
 int vsnprintf(char *buf, size_t sz, const char *fmt, va_list ap)
 {
     size_t pos = 0;
@@ -192,7 +189,6 @@ int snprintf(char *buf, size_t n, const char *fmt, ...)
     return r;
 }
 
-/*  File operations  */
 FILE *fopen(const char *path, const char *mode)
 {
     int flags;
@@ -223,15 +219,6 @@ int fclose(FILE *f)
     return r;
 }
 
-/*
- * freopen — closes the old fd and opens a new file into the SAME
- * FILE* (matching the standard's contract). Exploidus doesn't
- * distinguish text/binary mode (no CRLF translation ever happens),
- * so this is mainly useful for Lua's precompiled-bytecode loading
- * path (lauxlib.c reopens a script file in "rb" after detecting a
- * binary signature) — functionally a no-op mode change here, but
- * still needs to actually re-open the file correctly.
- */
 FILE *freopen(const char *path, const char *mode, FILE *f)
 {
     if (!f) return (FILE *)0;
@@ -249,13 +236,6 @@ FILE *freopen(const char *path, const char *mode, FILE *f)
     return f;
 }
 
-/*
- * tmpfile / tmpnam — no real /tmp convention or unlink-on-close in
- * Exploidus's VFS yet, so these create a real file with a generated
- * unique name; unlike POSIX tmpfile() it is NOT automatically deleted
- * when closed (honest limitation — good enough for what Lua's
- * io.tmpfile()/os.tmpname() are typically used for in scripts).
- */
 static int g_tmp_counter = 0;
 
 char *tmpnam(char *s)
@@ -273,13 +253,6 @@ FILE *tmpfile(void)
     return fopen(name, "w");
 }
 
-/*
- * system — Exploidus has no shell-command-execution path wired up
- * for a non-interactive caller yet (spawn()/spawn_args() exist but
- * launching + waiting on exploish with a one-off command line isn't
- * implemented). Honest stub: report "not supported" rather than
- * silently pretending success.
- */
 int system(const char *cmd)
 {
     if (!cmd) return 0; /* "is a command processor available?" -> no */
@@ -314,13 +287,6 @@ void clearerr(FILE *f)
     f->eof = 0;
 }
 
-/*
- * setvbuf — Exploidus's stdio does unbuffered fd-level I/O for every
- * call already (see fread/fwrite/fgetc above), so there's no actual
- * buffering mode to switch: accept any valid mode and succeed,
- * matching the *behavior* callers asked for (or better) rather than
- * genuinely implementing buffering.
- */
 int setvbuf(FILE *f, char *buf, int mode, size_t size)
 {
     (void)f; (void)buf; (void)size;
@@ -333,16 +299,6 @@ int remove(const char *path)
     return unlink(path);
 }
 
-/*
- * rename — now backed by the real SYS_RENAME syscall (ExFS gained an
- * atomic, journaled rename() — see exfs_op_rename() in
- * kernel/fs/exfs/exfs.c). Previously this was a best-effort
- * copy-then-delete fallback because no such syscall existed; that had
- * a real failure window (a crash mid-copy could leave both a partial
- * destination and a since-deleted source). The syscall wrapper lives
- * in syscall.h as __sys_rename() rather than as `rename` itself, so
- * this remains the one and only `rename` symbol in the libc.
- */
 int rename(const char *from, const char *to)
 {
     return __sys_rename(from, to);

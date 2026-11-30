@@ -3,7 +3,6 @@
 #include "../audit/audit.h"
 #include <string.h>
 
-/*  Config  */
 #define CNSL_MAX_IPS        256
 #define CNSL_EVENT_BUF      64
 #define CNSL_BLOCK_TABLE    64
@@ -18,7 +17,6 @@
 extern uint64_t g_uptime_ticks;
 #define NOW()  (g_uptime_ticks / 100)
 
-/*  Structs  */
 typedef struct {
     uint64_t ts;
     uint8_t  kind;
@@ -48,7 +46,6 @@ static block_entry_t g_block_table[CNSL_BLOCK_TABLE];
 static uint16_t      g_ip_count    = 0;
 static uint16_t      g_block_count = 0;
 
-/*  Init  */
 void cnsl_init(void)
 {
     memset(g_ip_table,    0, sizeof(g_ip_table));
@@ -58,7 +55,6 @@ void cnsl_init(void)
     serial_print("[CNSL] Kernel Security Policy Engine initialized\n");
 }
 
-/*  Helpers  */
 static ip_buf_t *find_or_create_buf(uint32_t ip)
 {
     for (int i = 0; i < g_ip_count; i++)
@@ -122,7 +118,7 @@ static uint8_t count_window_stats(ip_buf_t *buf, uint32_t window_sec,
         case CNSL_KIND_WEB_AUTH_FAIL:
             *unique_groups_mask |= (1u << 1);
             break;
-        default: /* DB_AUTH_FAIL, FW_HONEYPOT_PORT, SUDO_FAIL, SU_FAIL */
+        default:
             *unique_groups_mask |= (1u << 2);
             break;
         }
@@ -145,7 +141,6 @@ static void do_block(uint32_t ip, const char *reason)
         if (g_block_table[i].ip == ip && g_block_table[i].active)
             return;
 
-    /* find a free slot (reuse expired entries) */
     int slot = -1;
     for (int i = 0; i < g_block_count; i++)
         if (!g_block_table[i].active) { slot = i; break; }
@@ -176,8 +171,6 @@ static bool check_cooldown(ip_buf_t *buf, uint8_t rule_idx)
     buf->last_alert_ts[rule_idx] = now;
     return true;
 }
-
-/*  Rules  */
 
 /* Rule 0: Honeypot port + SSH fail = automated scanner */
 static bool rule_honeypot_ssh(ip_buf_t *buf, uint32_t ip)
@@ -267,7 +260,6 @@ static bool rule_anomaly_scan_window(ip_buf_t *buf, uint32_t ip)
     return false;
 }
 
-/*  Public: ingest event  */
 bool cnsl_ingest(uint32_t src_ip, uint8_t kind)
 {
     if (kind >= CNSL_KIND_COUNT) return false;
@@ -297,7 +289,6 @@ bool cnsl_ingest(uint32_t src_ip, uint8_t kind)
     return false;
 }
 
-/*  Public: is IP blocked?  */
 bool cnsl_is_blocked(uint32_t ip)
 {
     for (int i = 0; i < g_block_count; i++)
@@ -306,7 +297,6 @@ bool cnsl_is_blocked(uint32_t ip)
     return false;
 }
 
-/*  Public: manual unblock  */
 bool cnsl_unblock(uint32_t ip)
 {
     for (int i = 0; i < g_block_count; i++) {
@@ -320,7 +310,6 @@ bool cnsl_unblock(uint32_t ip)
     return false;   /* IP was not blocked */
 }
 
-/*  Public: TTL until auto-unblock  */
 uint64_t cnsl_get_block_ttl(uint32_t ip)
 {
     uint64_t now = NOW();
@@ -334,7 +323,6 @@ uint64_t cnsl_get_block_ttl(uint32_t ip)
     return 0;
 }
 
-/*  Public: expire timed-out blocks  */
 void cnsl_tick(void)
 {
     uint64_t now = NOW();
@@ -347,7 +335,6 @@ void cnsl_tick(void)
     }
 }
 
-/*  Public: list active blocks for userspace  */
 uint16_t cnsl_list(cnsl_list_entry_t *out, uint16_t max)
 {
     uint16_t n = 0;

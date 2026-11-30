@@ -49,13 +49,6 @@ static inline void outw(uint16_t port, uint16_t val)
     __asm__ volatile ("outw %0, %1" : : "a"(val), "Nd"(port));
 }
 
-/* Is IF (interrupt flag) currently set? During early boot, ata_init()
- * and the first exfs_mount() read run *before* main.c's global sti,
- * so the IRQ path below would hlt forever waiting for an interrupt
- * that can never be delivered. Everything after boot (VFS reads
- * triggered by userspace syscalls) runs with interrupts on, so this
- * lets the same code safely use the IRQ path only when it's actually
- * possible to. */
 static inline bool interrupts_enabled(void)
 {
     uint64_t flags;
@@ -71,13 +64,7 @@ static volatile bool g_ata_irq_pending = false;
 static void ata_irq_handler(interrupt_frame_t *frame)
 {
     (void)frame;
-    /*
-     * Reading the status register is how a PC AT-compatible ATA
-     * controller acknowledges/clears its IRQ line (per the ATA
-     * spec, INTRQ stays asserted until the host reads Status).
-     * Without this read the controller would never lower the line
-     * again and we'd get exactly one interrupt total.
-     */
+
     (void)inb(ATA_STATUS);
     g_ata_irq_pending = true;
 }
@@ -228,8 +215,6 @@ bool ata_write_sector(uint32_t lba, const uint8_t *buf)
     ata_wait_not_busy();
     return true;
 }
-
-/*  Block-device interface (see kernel/drivers/blockdev.h)  */
 
 static bool ata_bd_read(block_device_t *dev, uint32_t lba, uint8_t *buf)
 {

@@ -1,19 +1,5 @@
 #include "../libc/syscall.h"
 
-/*
- * udptest — verifies the UDP socket receive fix (socket_udp_recv_cb
- * bridge in kernel/net/socket/socket.c) actually works end-to-end.
- *
- * Before that fix, net_recv() on a SOCK_UDP socket could NEVER return
- * any data (udp_rx_head was written nowhere in the whole codebase) —
- * this test would have hung until its 5-second timeout and reported
- * "recv returned 0 (timeout / no data)" no matter what.
- *
- * Uses loopback (127.0.0.1) so it's fully self-contained: socket A
- * binds to a port and waits, socket B connects to A and sends a
- * message, A receives it and checks the content matches.
- */
-
 static void print(const char *s) { puts(s); }
 static void println(const char *s) { puts(s); putc('\n'); }
 

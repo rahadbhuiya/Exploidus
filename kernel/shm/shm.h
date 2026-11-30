@@ -9,12 +9,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-/*  tunables  */
 #define SHM_MAX_REGIONS  32          /* max concurrent shared regions      */
 #define SHM_MAX_PAGES    256         /* max pages per region (1 MB)        */
 #define SHM_PAGE_SIZE    4096UL
 
-/*  region descriptor  */
 typedef struct {
     uint32_t  id;                    /* unique handle handed to userspace  */
     uint32_t  owner_pid;             /* creator PID                        */
@@ -25,7 +23,6 @@ typedef struct {
     bool      valid;
 } shm_region_t;
 
-/*  subsystem API  */
 void shm_init(void);
 
 /*

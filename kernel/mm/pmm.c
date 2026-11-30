@@ -20,7 +20,6 @@ static inline uint64_t idx_to_phys(uint64_t idx)
     return g_frame_base + (idx << PAGE_SHIFT);
 }
 
-/*  INIT  */
 void pmm_init(uint64_t mem_base, uint64_t mem_size)
 {
     uint64_t frame_count = mem_size / PAGE_SIZE;
@@ -69,7 +68,6 @@ void pmm_init(uint64_t mem_base, uint64_t mem_size)
     serial_print("[PMM] Initialized OK\n");
 }
 
-/*  ALLOC  */
 uint64_t pmm_alloc(mem_zone_t zone)
 {
     if (zone >= ZONE_COUNT) return 0;
@@ -105,7 +103,6 @@ uint64_t pmm_alloc(mem_zone_t zone)
     return 0;
 }
 
-/*  FREE  */
 void pmm_free(uint64_t phys)
 {
     if (!phys) return;
@@ -124,7 +121,6 @@ void pmm_free(uint64_t phys)
     }
 }
 
-/*  REF  */
 void pmm_ref(uint64_t phys)
 {
     uint64_t idx = phys_to_idx(phys);
@@ -132,7 +128,6 @@ void pmm_ref(uint64_t phys)
         g_frames[idx].ref_count++;
 }
 
-/*  QUERY  */
 mem_zone_t pmm_zone_of(uint64_t phys)
 {
     uint64_t idx = phys_to_idx(phys);

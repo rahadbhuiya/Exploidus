@@ -37,7 +37,6 @@ void sched_enqueue(process_t *p)
 {
     if (!p || p->intent >= INTENT_COUNT) return;
 
-    /* Check if already in queue */
     { process_t *chk = g_queues[p->intent];
       int guard = 0;
       while (chk) {
@@ -160,13 +159,7 @@ static void unblock_sleepers(void)
             p->wake_tick = 0;
             p->state     = PROC_READY;
             sched_enqueue(p);
-            /* NOTE: do NOT serial_print here unconditionally. This runs from
-             * the timer IRQ handler on every tick (100Hz) for every
-             * process that just woke up. serial_putc() busy-waits on
-             * real UART transmit timing (~90us/byte) — with interrupts
-             * effectively stalled for that whole time, every sleeping
-             * process waking up was enough to noticeably delay
-             * keyboard/mouse IRQs and scheduling system-wide. */
+
         }
     }
 }

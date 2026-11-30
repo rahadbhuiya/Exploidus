@@ -5,8 +5,6 @@
 #endif
 #include "../../userspace/libc/syscall.h"
 
-/*  Platform  */
-
 /* strlen alias (libc provides it) */
 /* strcmp_u, memset_u, puts already defined in syscall.h */
 
@@ -40,17 +38,6 @@ static inline void ys_print(const char *s){ write(STDOUT_FILENO,s,(int)strlen(s)
 #define CAP_WRITE 2
 #define CAP_EXEC  4
 
-/*  Kernel capability helpers  */
-
-/*
- * ys_cap_create — mint a BLAKE3 capability token via SYS_CAP_CREATE.
- *
- * Syscall ABI (SYS_CAP_CREATE = 10):
- *   in : rdi=res, rsi=res_id, rdx=rights, r10=owner_pid (0 = current)
- *   out: rax=tok.upper, rdi=tok.lower (written back into frame by kernel)
- *
- * Returns zero token on hardware fault (degrades gracefully to fd-only cap).
- */
 static inline cap_token_t ys_cap_create(uint64_t res,uint64_t res_id,uint64_t rights){
     uint64_t upper=(uint64_t)SYS_CAP_CREATE;
     uint64_t lower=res;
@@ -85,7 +72,6 @@ static inline int ys_cap_revoke(uint64_t tok_upper,uint64_t tok_lower){
     return (int)ret;
 }
 
-/*  Token types  */
 typedef enum {
     TK_EOF, TK_NL,
     TK_INT, TK_FLOAT, TK_STR, TK_IDENT, TK_BOOL,
@@ -111,7 +97,6 @@ typedef struct {
     int         line;
 } Token;
 
-/*  AST node types  */
 typedef enum {
     ND_INT, ND_FLOAT, ND_STR, ND_BOOL, ND_IDENT,
     ND_BINOP, ND_UNOP, ND_ASSIGN, ND_LET, ND_VAR,
@@ -146,7 +131,6 @@ struct Node {
     char      field_names[8][32];
 };
 
-/*  Value  */
 typedef struct Val Val;
 
 #define MAX_ARR 64
@@ -186,7 +170,6 @@ struct Val {
 #define VT_STRUCT 8
 #define VT_ERR    9
 
-/*  Environment  */
 #define ENV_MAX 32
 typedef struct Env Env;
 struct Env {
@@ -196,7 +179,6 @@ struct Env {
     Env  *parent;
 };
 
-/*  Lexer  */
 typedef struct {
     const char *src;
     int         pos;
@@ -205,7 +187,6 @@ typedef struct {
     int         line;
 } Lexer;
 
-/*  Function prototypes  */
 void  lex_init      (Lexer *l, const char *src, int len);
 Token lex_next      (Lexer *l);
 Node *parse_program (Lexer *l);

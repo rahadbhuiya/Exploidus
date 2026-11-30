@@ -37,7 +37,6 @@ static inline uint64_t rdmsr(uint32_t msr)
     return ((uint64_t)hi << 32) | lo;
 }
 
-
 void syscall_init(void)
 {
     uint64_t efer = rdmsr(MSR_EFER);
@@ -47,9 +46,6 @@ void syscall_init(void)
     wrmsr(MSR_FMASK, 0x200);
     serial_print("[SYS] SYSCALL MSR configured\n");
 }
-
-
-/*  Console I/O  */
 
 extern void fb_console_putc(char c);
 static int64_t kernel_write(int fd, const void *buf, uint64_t len)
@@ -67,27 +63,15 @@ static int64_t kernel_write(int fd, const void *buf, uint64_t len)
 
 extern bool keyboard_read(char *out);
 
-/*
- * g_kbd_owner: when non-zero, keyboard_read in kernel_read (fd=0) is
- * suppressed so only the compositor can read keys via SYS_KBD_READ_NB.
- * Set to compositor PID by SYS_KBD_OWNER_SET.  Set to 0 to restore
- * normal blocking reads (text mode).
- */
 static uint32_t g_kbd_owner = 0;
 
-/*
- * g_console_raw_pid: pid (if any) that has opted OUT of the cooked-
- * mode line editing below via SYS_TTY_SET_RAW — for a process (like
- * exploish) that already does its own full echo/backspace/history
- * line editing in userspace. Everyone else gets standard terminal
- */
 static uint32_t g_console_raw_pid = 0;
 
 #define COOKED_BUF_SIZE 256
 static char g_cooked_buf[COOKED_BUF_SIZE];
-static int  g_cooked_len       = 0;  /* chars in the line being edited (not yet Enter'd) */
-static int  g_cooked_ready_len = 0;  /* length of a completed line waiting to be read, 0 = none */
-static int  g_cooked_read_pos  = 0;  /* how much of the ready line has been consumed so far */
+static int  g_cooked_len       = 0;
+static int  g_cooked_ready_len = 0;
+static int  g_cooked_read_pos  = 0;
 
 static void cooked_echo_putc(char c)
 {
@@ -102,9 +86,8 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
     if (!len) return 0;
     if (!buf) return -1;
 
-    /* In GUI mode the compositor owns the keyboard — block console reads */
     if (g_kbd_owner != 0) {
-        /* Return 0 bytes so callers don't spin; they will yield/sleep */
+
         __asm__ volatile ("sti; hlt; cli" ::: "memory");
         return 0;
     }
@@ -112,9 +95,7 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
     bool raw = (g_current_proc && g_current_proc->pid == g_console_raw_pid);
 
     if (raw) {
-        /* Old behavior, unchanged: hand back raw bytes, no echo/editing.
-         * This is what exploish opts into so its own line editor keeps
-         * working exactly as it did before this feature existed. */
+
         char    *p = (char *)buf;
         uint64_t n = 0;
         while (n == 0) {
@@ -124,24 +105,18 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
                 p[n++] = c;
             }
             if (n == 0) {
-                /*
- * BUG FIX: this used to be a bare "sti; hlt; cli" --
- * halt until the next interrupt, then loop back and
- * check the keyboard again, all without ever calling
- * sched_yield(). That means the calling process (the
- */
+
                 sched_yield();
             }
         }
         return (int64_t)n;
     }
 
-    /* Cooked mode: echo + backspace-editable line buffering. */
     char *p = (char *)buf;
     uint64_t n = 0;
 
     while (n == 0) {
-        /* Drain a completed line first, if one's waiting. */
+
         if (g_cooked_ready_len > 0) {
             while (n < len && g_cooked_read_pos < g_cooked_ready_len) {
                 p[n++] = g_cooked_buf[g_cooked_read_pos++];
@@ -153,8 +128,6 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
             if (n > 0) break;
         }
 
-        /* No completed line yet — pull raw keys and edit the
-         * in-progress line until Enter completes one. */
         bool got_key = false;
         char c;
         while (keyboard_read(&c)) {
@@ -176,7 +149,7 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
                 g_cooked_ready_len = g_cooked_len;
                 g_cooked_read_pos  = 0;
                 g_cooked_len       = 0;
-                break; /* line complete — go drain it above */
+                break;
             }
             if (g_cooked_len < COOKED_BUF_SIZE - 1) {
                 g_cooked_buf[g_cooked_len++] = c;
@@ -185,16 +158,13 @@ static int64_t kernel_read(int fd, void *buf, uint64_t len)
         }
 
         if (!got_key) {
-            /* Same fix as the raw-mode branch above -- see its comment. */
+
             sched_yield();
         }
     }
 
     return (int64_t)n;
 }
-
-
-
 
 int64_t sys_read(syscall_frame_t *f)
 {
@@ -207,7 +177,6 @@ int64_t sys_read(syscall_frame_t *f)
     return vfs_read(fd, (void *)(uintptr_t)f->rsi, f->rdx);
 }
 
-
 int64_t sys_write(syscall_frame_t *f)
 {
     int fd = (int)(int64_t)f->rdi;
@@ -219,15 +188,6 @@ int64_t sys_write(syscall_frame_t *f)
     return vfs_write(fd, (const void *)(uintptr_t)f->rsi, f->rdx);
 }
 
-
-
-/*
- * sys_tty_set_raw(raw) — opts the calling process out of (raw=1) or
- * back into (raw=0) kernel-side cooked-mode line editing for stdin.
- * exploish calls this once at startup since it already implements its
- * own full line editor; every other program gets normal echo +
- * backspace handling by default without needing to know this exists.
- */
 int64_t sys_tty_set_raw(syscall_frame_t *f)
 {
     int raw = (int)f->rdi;
@@ -236,22 +196,13 @@ int64_t sys_tty_set_raw(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/*
- * SYS_KBD_READ_NB(69) — non-blocking keyboard poll.
- *   rdi = pointer to a single char output buffer
- * Returns 1 if a key was read, 0 if no key available, -1 on bad pointer.
- * Used by the compositor to poll keyboard without blocking its event loop.
- */
 int64_t sys_kbd_read_nb(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, 1)) return -1;
 
-    /* Only the registered keyboard owner can poll keys */
     if (g_kbd_owner != 0 && g_current_proc &&
         g_current_proc->pid != g_kbd_owner)
-        return 0;  /* not the owner — return "no key" */
+        return 0;
 
     char *out = (char *)(uintptr_t)f->rdi;
     char c;
@@ -262,14 +213,6 @@ int64_t sys_kbd_read_nb(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/*
- * SYS_KBD_OWNER_SET(70)
- *   rdi = PID to give exclusive keyboard ownership (0 = release, text mode)
- * Only the current process or PID 0 can call this.
- * Returns previous owner PID.
- */
 int64_t sys_kbd_owner_set(syscall_frame_t *f)
 {
     uint32_t prev = g_kbd_owner;
@@ -280,14 +223,6 @@ int64_t sys_kbd_owner_set(syscall_frame_t *f)
     return (int64_t)prev;
 }
 
-
-
-/*
- * SYS_FB_CONSOLE_SET(68)
- *   rdi = 0 → disable fb_console (GUI mode, compositor owns screen)
- *   rdi = 1 → enable  fb_console (text mode, default)
- * Returns previous state (0 or 1).
- */
 int64_t sys_fb_console_set(syscall_frame_t *f)
 {
     int prev = fb_console_enabled();
@@ -298,19 +233,14 @@ int64_t sys_fb_console_set(syscall_frame_t *f)
     return (int64_t)prev;
 }
 
-
-
 int64_t sys_fb_pixel(syscall_frame_t *f)
 { fb_put_pixel((uint32_t)f->rdi, (uint32_t)f->rsi, (uint32_t)f->rdx); return 0; }
-
 
 int64_t sys_fb_rect(syscall_frame_t *f)
 { fb_fill_rect((uint32_t)f->rdi,(uint32_t)f->rsi,(uint32_t)f->rdx,(uint32_t)f->r10,(uint32_t)f->r8); return 0; }
 
-
 int64_t sys_fb_clear(syscall_frame_t *f)
 { fb_clear((uint32_t)f->rdi); return 0; }
-
 
 int64_t sys_fb_info(syscall_frame_t *f)
 {
@@ -319,7 +249,6 @@ int64_t sys_fb_info(syscall_frame_t *f)
     out[0] = g_fb.width; out[1] = g_fb.height; out[2] = g_fb.active ? 1 : 0; out[3] = g_fb.bpp;
     return 0;
 }
-
 
 int64_t sys_mouse_pos(syscall_frame_t *f)
 {
@@ -330,7 +259,6 @@ int64_t sys_mouse_pos(syscall_frame_t *f)
     return 0;
 }
 
-
 int64_t sys_fb_str(syscall_frame_t *f)
 {
     uint32_t x = (uint32_t)f->rdi; uint32_t y = (uint32_t)f->rsi;
@@ -340,25 +268,15 @@ int64_t sys_fb_str(syscall_frame_t *f)
     return 0;
 }
 
-
 int64_t sys_fb_circle(syscall_frame_t *f)
 { fb_fill_circle((int)f->rdi,(int)f->rsi,(int)f->rdx,(uint32_t)f->r10); return 0; }
-
 
 int64_t sys_fb_rrect(syscall_frame_t *f)
 { fb_fill_rounded_rect((int)f->rdi,(int)f->rsi,(int)f->rdx,(int)f->r10,(int)f->r8,(uint32_t)f->r9); return 0; }
 
-
 int64_t sys_fb_flip(syscall_frame_t *f)
 { (void)f; fb_flip(); return 0; }
 
-
-
-/*
- * sys_fb_flip_rect(x, y, w, h) -- same as fb_flip() but copies only
- * one rect from the back buffer to the real framebuffer, instead of
- * the whole screen. See fb_flip_rect() in kernel/drivers/fb.c.
- */
 int64_t sys_fb_flip_rect(syscall_frame_t *f)
 {
     int32_t  x = (int32_t)f->rdi;
@@ -369,13 +287,6 @@ int64_t sys_fb_flip_rect(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/*
- * sys_fb_blend_rect(x, y, w, h, color, alpha) -- alpha-blends color
- * over whatever is already drawn in that rect. See fb_blend_rect()
- * in kernel/drivers/fb.c.
- */
 int64_t sys_fb_blend_rect(syscall_frame_t *f)
 {
     uint32_t x     = (uint32_t)f->rdi;
@@ -388,14 +299,6 @@ int64_t sys_fb_blend_rect(syscall_frame_t *f)
     return 0;
 }
 
-
-
-/*
- * sys_fb_blit(dst_x, dst_y, w, h, src_ptr, bg_color)
- * Blits a whole ARGB32 window buffer in one syscall instead of the
- * caller doing one fb_pixel syscall per pixel (which was the main
- * cost behind laggy/flickery window redraws and drags).
- */
 int64_t sys_fb_blit(syscall_frame_t *f)
 {
     int32_t  dst_x = (int32_t)f->rdi;
@@ -412,7 +315,6 @@ int64_t sys_fb_blit(syscall_frame_t *f)
     fb_blit(dst_x, dst_y, w, h, (const uint32_t *)(uintptr_t)src, bg);
     return 0;
 }
-
 
 static const syscall_fn_t g_syscall_table[SYS_COUNT] = {
     [SYS_EXIT]         = sys_exit,
@@ -489,7 +391,7 @@ static const syscall_fn_t g_syscall_table[SYS_COUNT] = {
     [SYS_MEMINFO]      = sys_meminfo,
     [SYS_GETRANDOM]    = sys_getrandom,
     [SYS_PIPE]         = sys_pipe,
-    /* GUI Phase 1 */
+
     [SYS_IPC_SEND]     = sys_ipc_send,
     [SYS_IPC_RECV]     = sys_ipc_recv,
     [SYS_IPC_RECV_NB]  = sys_ipc_recv_nb,
@@ -497,7 +399,7 @@ static const syscall_fn_t g_syscall_table[SYS_COUNT] = {
     [SYS_SHM_MAP]      = sys_shm_map,
     [SYS_SHM_UNMAP]    = sys_shm_unmap,
     [SYS_SHM_DESTROY]  = sys_shm_destroy,
-    /* GUI Phase 2 */
+
     [SYS_FB_CONSOLE_SET] = sys_fb_console_set,
     [SYS_KBD_READ_NB]    = sys_kbd_read_nb,
     [SYS_KBD_OWNER_SET]  = sys_kbd_owner_set,
@@ -518,6 +420,11 @@ static const syscall_fn_t g_syscall_table[SYS_COUNT] = {
     [SYS_GETUID]         = sys_getuid,
     [SYS_FB_FLIP_RECT]   = sys_fb_flip_rect,
     [SYS_FB_BLEND_RECT]  = sys_fb_blend_rect,
+    [SYS_THREAD_CREATE]  = sys_thread_create,
+    [SYS_THREAD_EXIT]    = sys_thread_exit,
+    [SYS_THREAD_JOIN]    = sys_thread_join,
+    [SYS_GETTID]         = sys_gettid,
+    [SYS_SIGPROCMASK]    = sys_sigprocmask,
 };
 
 void syscall_dispatch(syscall_frame_t *frame)
