@@ -140,8 +140,8 @@ static void render(void)
         exui_draw_str_trans(g_buf, WIN_W, WIN_H, ix + 64, iy, sz_str, EXUI_COL_TEXT_PRI);
 
         iy += 22;
-        exui_draw_str_trans(g_buf, WIN_W, WIN_H, ix, iy, "Status:", EXUI_COL_TEXT_SEC);
-        exui_draw_str_trans(g_buf, WIN_W, WIN_H, ix + 64, iy, "VERIFIED CLEAN", EXUI_COL_GREEN);
+        exui_draw_str_trans(g_buf, WIN_W, WIN_H, ix, iy, "CNSL  :", EXUI_COL_TEXT_SEC);
+        exui_draw_str_trans(g_buf, WIN_W, WIN_H, ix + 64, iy, "Not scanned yet", EXUI_COL_UNKNOWN);
 
         exui_button_draw(g_buf, WIN_W, WIN_H, &g_btn_launch);
     } else {
@@ -187,7 +187,7 @@ void main(void)
     populate_files(g_current_path);
 
     comp_win_create(g_comp_pid, g_shm_id, 100, 80, WIN_W, WIN_H,
-                    WIN_FLAG_DECORATED, "ExFiles — ExFS Navigator");
+                    WIN_FLAG_DECORATED, "ExFiles - ExFS Navigator");
 
     render();
     comp_damage(g_comp_pid, g_shm_id, 0, 0, WIN_W, WIN_H);

@@ -397,7 +397,7 @@ static void cmd_uname(void)
 
 static void cmd_cap(void)
 {
-    println("Capability tokens — current process:");
+    println("Capability tokens - current process:");
     println("  [0] CAP_RES_FILE    inode=*  READ|WRITE|EXEC|DELEGATE");
     println("  [1] CAP_RES_PROCESS pid=*    READ|SIGNAL|DELEGATE");
     println("  [2] CAP_RES_NETWORK dev=*    NET_SEND|NET_RECV");
@@ -1755,16 +1755,18 @@ int main(void)
 
     for (;;) {
         /* Multi-line prompt:
-         *   ╭─[star@exploidus]─[<cwd>]
-         *   ╰─#
+         *   star@exploidus <cwd>
+         *   #
          */
         char cwd[256];
         if (getcwd(cwd, 256) < 0 || cwd[0] == '\0') {
             cwd[0] = '/'; cwd[1] = '\0';
         }
-        print("\xe2\x95\xad\xe2\x94\x80[star@exploidus]\xe2\x94\x80[");
+        /* ASCII only: the framebuffer font has no box-drawing glyphs,
+         * so the old UTF-8 prompt rendered as "???" on the GUI console. */
+        print("star@exploidus ");
         print(cwd);
-        print("]\n\xe2\x95\xb0\xe2\x94\x80# ");
+        print("\n# ");
 
         int n = read_line(line, (int)sizeof(line));
         if (n < 0) break;

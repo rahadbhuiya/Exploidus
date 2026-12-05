@@ -4,6 +4,7 @@
 #include "../libc/syscall.h"
 #include "../compositor/compositor.h"
 #include "../compositor/gui_font.h"
+#include "../compositor/theme.h"
 
 #define CELL_W      8        /* glyph cell width  = GUI_FONT_W             */
 #define CELL_H      16       /* glyph cell height = GUI_FONT_H            */
@@ -12,11 +13,11 @@
 #define WIN_W       (GRID_COLS * CELL_W + 16)   /* + padding              */
 #define WIN_H       (GRID_ROWS * CELL_H + 16)
 
-#define COL_BG      0xFF0F172Au
-#define COL_FG      0xFFE2E8F0u
-#define COL_PROMPT  0xFF38BDF8u
-#define COL_CURSOR  0xFF38BDF8u
-#define COL_ERR     0xFFF43F5Eu
+#define COL_BG      TH_ARGB(TH_TERM_BG)
+#define COL_FG      TH_ARGB(TH_TEXT)
+#define COL_PROMPT  TH_ARGB(TH_ACCENT)
+#define COL_CURSOR  TH_ARGB(TH_ACCENT)
+#define COL_ERR     TH_ARGB(TH_ERR)
 
 static uint32_t *g_buf;    /* SHM pixel buffer, WIN_W x WIN_H ARGB32 */
 

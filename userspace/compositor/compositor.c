@@ -17,27 +17,29 @@
 /* __EXPLOIDUS_USERSPACE__ defined by -D flag in SHELL_CFLAGS */
 #include "../libc/syscall.h"
 #include "compositor.h"
+#include "theme.h"
 
 #define MAX_WINDOWS      16
 #define FRAME_TICKS      2      /* min ticks between repaints (~50fps at 100Hz PIT) */
-#define TITLEBAR_H       28     /* px — compact title bar  */
+#define TITLEBAR_H       TH_TITLEBAR_H     /* px — compact title bar  */
 #define DOCK_H           56     /* px — bottom dock height             */
 #define DOCK_ICON_SZ     40     /* dock icon size                      */
 #define SHADOW_BLUR      6      /* window drop shadow radius           */
 #define CORNER_R         8      /* window corner radius                */
 
-#define COL_DESKTOP      0x0A0F14
-#define COL_SURFACE      0x121B24
-#define COL_ELEVATED     0x1A2634
-#define COL_BORDER       0x22384D
-#define COL_TEXT_PRI     0xE0F7FA
-#define COL_TEXT_SEC     0x78909C
-#define COL_ACCENT_PUR   0x00E5FF
-#define COL_ACCENT_BLU   0x00E5FF
-#define COL_ACCENT_GRN   0x00FF66
-#define COL_BTN_CLOSE    0xFF3366
-#define COL_BTN_MIN      0xFFB300
-#define COL_BTN_MAX      0x00FF66
+/* All colours come from theme.h (single palette for the whole GUI). */
+#define COL_DESKTOP      TH_BG
+#define COL_SURFACE      TH_SURFACE
+#define COL_ELEVATED     TH_ELEVATED
+#define COL_BORDER       TH_BORDER
+#define COL_TEXT_PRI     TH_TEXT
+#define COL_TEXT_SEC     TH_TEXT_2
+#define COL_ACCENT_PUR   TH_ACCENT   /* legacy names, all map to the one accent */
+#define COL_ACCENT_BLU   TH_ACCENT
+#define COL_ACCENT_GRN   TH_OK
+#define COL_BTN_CLOSE    TH_ERR
+#define COL_BTN_MIN      TH_WARN
+#define COL_BTN_MAX      TH_OK
 
 static void _puts(const char *s) { write(1, s, strlen(s)); }
 static void _putc(char c)        { write(1, &c, 1); }
@@ -78,7 +80,7 @@ static int      g_win_count  = 0;
 static int      g_focused    = -1;  /* index of focused window          */
 
 static int32_t  g_cascade_x  = 40;
-static int32_t  g_cascade_y  = 50;
+static int32_t  g_cascade_y  = 60;
 
 static int      g_drag_win   = -1;  /* window index being dragged, -1=none */
 static int32_t  g_drag_off_x = 0;  /* mouse offset from window origin   */
@@ -194,49 +196,72 @@ static void draw_wallpaper(void)
 
 /* menu bar  */
 
+static void put_uint(char *buf, int *p, uint32_t v)
+{
+    char nbuf[10]; int ni = 0;
+    if (v == 0) nbuf[ni++] = '0';
+    while (v) { nbuf[ni++] = (char)('0' + (v % 10)); v /= 10; }
+    while (ni--) buf[(*p)++] = nbuf[ni];
+}
+
+static void put_str(char *buf, int *p, const char *s)
+{
+    while (*s) buf[(*p)++] = *s++;
+}
+
+/* Number of IPs CNSL is currently blocking. This is the one piece of
+ * real CNSL state userspace can read today (SYS_CNSL_LIST); the old
+ * menubar printed a hardcoded "CNSL OK" regardless of what CNSL did. */
+static int cnsl_blocked_count(void)
+{
+    cnsl_list_entry_t ents[16];
+    int n = cnsl_list_ips(ents, 16);
+    return n < 0 ? -1 : n;
+}
+
 static void draw_menubar(void)
 {
-    int mh = 24;
-    /* Frosted glass menu bar */
-    draw_blend_rect(0, 0, (int)g_screen_w, mh, 0x0A0F14, 230);
+    int mh = TH_MENUBAR_H;
+    int ty = (mh - 16) / 2;      /* 8x16 bitmap font */
+    draw_blend_rect(0, 0, (int)g_screen_w, mh, COL_DESKTOP, 235);
 
-    /* Left: Brand badge */
-    draw_str(12, 5, "[EXPLOIDUS]", COL_ACCENT_BLU, 0x0A0F14);
-    draw_str(106, 5, "Alien v2.0", COL_TEXT_SEC, 0x0A0F14);
+    /* Left: brand */
+    draw_str(12, ty, "Exploidus", COL_ACCENT_BLU, COL_DESKTOP);
 
-    /* Focused window title in center */
-    if (g_focused >= 0 && g_windows[g_focused].valid) {
-        const char *t = g_windows[g_focused].title;
-        int tw = _strlen(t) * 8;   /* 8px per char (bitmap font) */
-        int tx = ((int)g_screen_w - tw) / 2;
-        if (tx < 200) tx = 200;
-        draw_str(tx, 5, t, COL_TEXT_PRI, 0x0A0F14);
-    }
+    /* Focused window title next to it */
+    if (g_focused >= 0 && g_windows[g_focused].valid)
+        draw_str(12 + 9 * 8 + 20, ty, g_windows[g_focused].title,
+                 COL_TEXT_PRI, COL_DESKTOP);
 
-    /* Right: Real-time System Metrics */
+    /* Right: RAM + real CNSL state */
     meminfo_t mi;
     uint32_t ram_used = 0;
-    if (meminfo(&mi) == 0 && mi.total_kb > 0) {
+    if (meminfo(&mi) == 0 && mi.total_kb > 0)
         ram_used = (uint32_t)(mi.used_kb / 1024);
-    }
+
     char status_buf[64];
     int p = 0;
-    status_buf[p++] = 'R'; status_buf[p++] = 'A'; status_buf[p++] = 'M'; status_buf[p++] = ':'; status_buf[p++] = ' ';
-    if (ram_used == 0) { status_buf[p++] = '0'; }
-    else {
-        char nbuf[10]; int ni = 0; uint32_t v = ram_used;
-        while (v) { nbuf[ni++] = '0' + (v % 10); v /= 10; }
-        while (ni--) status_buf[p++] = nbuf[ni];
-    }
-    status_buf[p++] = 'M'; status_buf[p++] = ' ';
-    status_buf[p++] = '*'; status_buf[p++] = ' ';
-    status_buf[p++] = 'C'; status_buf[p++] = 'N'; status_buf[p++] = 'S'; status_buf[p++] = 'L'; status_buf[p++] = ' ';
-    status_buf[p++] = 'O'; status_buf[p++] = 'K'; status_buf[p] = 0;
-
+    put_str(status_buf, &p, "RAM ");
+    put_uint(status_buf, &p, ram_used);
+    put_str(status_buf, &p, "M");
+    status_buf[p] = 0;
     int sw = p * 8;
-    draw_str((int)g_screen_w - sw - 16, 5, status_buf, COL_ACCENT_GRN, 0x0A0F14);
+    int rx = (int)g_screen_w - sw - 16;
+    draw_str(rx, ty, status_buf, COL_TEXT_SEC, COL_DESKTOP);
 
-    /* Bottom border */
+    char cn[32];
+    int q = 0;
+    int blocked = cnsl_blocked_count();
+    uint32_t dot, txt;
+    if (blocked < 0)       { put_str(cn, &q, "CNSL unavailable"); dot = TH_UNKNOWN; txt = COL_TEXT_SEC; }
+    else if (blocked == 0) { put_str(cn, &q, "CNSL 0 blocked");   dot = TH_OK;      txt = COL_TEXT_PRI; }
+    else { put_str(cn, &q, "CNSL "); put_uint(cn, &q, (uint32_t)blocked);
+           put_str(cn, &q, " blocked"); dot = TH_WARN; txt = COL_TEXT_PRI; }
+    cn[q] = 0;
+    int cx = rx - 24 - q * 8;
+    draw_circle(cx - 8, mh / 2, 4, dot);
+    draw_str(cx, ty, cn, txt, COL_DESKTOP);
+
     draw_rect(0, mh - 1, (int)g_screen_w, 1, COL_BORDER);
 }
 
@@ -331,7 +356,7 @@ static void draw_window_chrome(window_t *w)
     int tw = _strlen(w->title) * 8;
     int tx = wx + (ww - tw) / 2;
     if (tx < wx + 60) tx = wx + 60;
-    draw_str(tx, wy + (TITLEBAR_H - 8) / 2, w->title,
+    draw_str(tx, wy + (TITLEBAR_H - 16) / 2, w->title,
              COL_TEXT_PRI, COL_ELEVATED);
 
     /* Border around client area */
@@ -609,7 +634,7 @@ static void route_mouse(int32_t mx, int32_t my, int32_t btn,
             dw->y = my - g_drag_off_y;
             /* Clamp to screen */
             if (dw->x < 0) dw->x = 0;
-            if (dw->y < TITLEBAR_H + 22) dw->y = TITLEBAR_H + 22;
+            if (dw->y < TITLEBAR_H + TH_MENUBAR_H) dw->y = TITLEBAR_H + TH_MENUBAR_H;
             if (dw->x + (int32_t)dw->w > (int32_t)g_screen_w)
                 dw->x = (int32_t)g_screen_w - (int32_t)dw->w;
             if (dw->y + (int32_t)dw->h > (int32_t)g_screen_h - DOCK_H)
@@ -925,7 +950,7 @@ void main(void)
             /* Also treat the dock/menubar strips as "windows" for this
              * check -- the cursor passing over them does need a real
              * redraw, same reasoning. */
-            if (cur_my < 22 || drawn_cy < 22 ||
+            if (cur_my < TH_MENUBAR_H || drawn_cy < TH_MENUBAR_H ||
                 cur_my >= (int32_t)g_screen_h - (int32_t)DOCK_H ||
                 drawn_cy >= (int32_t)g_screen_h - (int32_t)DOCK_H)
                 touches_window = 1;

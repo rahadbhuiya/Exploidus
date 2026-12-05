@@ -7,15 +7,17 @@
 #  include <stdint.h>
 #endif
 #include "gui_font.h"
+#include "theme.h"
 
-#define GUI_COL_SURFACE    0xFF161B22u
-#define GUI_COL_ELEVATED   0xFF1F2937u
-#define GUI_COL_BORDER     0xFF30363Du
-#define GUI_COL_TEXT_PRI   0xFFE6EDF3u
-#define GUI_COL_TEXT_SEC   0xFF8B949Eu
-#define GUI_COL_ACCENT_PUR 0xFFA78BFAu
-#define GUI_COL_ACCENT_BLU 0xFF58A6FFu
-#define GUI_COL_ACCENT_GRN 0xFF10B981u
+/* Legacy names kept so existing apps still build; all map to theme.h. */
+#define GUI_COL_SURFACE    TH_ARGB(TH_SURFACE)
+#define GUI_COL_ELEVATED   TH_ARGB(TH_ELEVATED)
+#define GUI_COL_BORDER     TH_ARGB(TH_BORDER)
+#define GUI_COL_TEXT_PRI   TH_ARGB(TH_TEXT)
+#define GUI_COL_TEXT_SEC   TH_ARGB(TH_TEXT_2)
+#define GUI_COL_ACCENT_PUR TH_ARGB(TH_ACCENT)   /* was purple; now the one accent */
+#define GUI_COL_ACCENT_BLU TH_ARGB(TH_ACCENT)
+#define GUI_COL_ACCENT_GRN TH_ARGB(TH_OK)
 
 static inline void gui_fill_rect(uint32_t *buf, int buf_w, int buf_h,
                                   int x, int y, int w, int h, uint32_t col)
@@ -78,7 +80,7 @@ static inline void gui_button_draw(uint32_t *buf, int buf_w, int buf_h,
     gui_draw_border(buf, buf_w, buf_h, b->x, b->y, b->w, b->h,
                      b->state == GUI_BTN_PRESSED ? accent : GUI_COL_BORDER);
 
-    uint32_t text_col = (b->state == GUI_BTN_PRESSED) ? 0xFF0D1117u : GUI_COL_TEXT_PRI;
+    uint32_t text_col = (b->state == GUI_BTN_PRESSED) ? TH_ARGB(TH_ON_ACCENT) : GUI_COL_TEXT_PRI;
     int ty = b->y + (b->h - GUI_FONT_H) / 2;
     gui_text_centered(buf, buf_w, buf_h, b->x, ty, b->w, b->label, text_col);
 }
@@ -122,8 +124,8 @@ static inline void gui_checkbox_draw(uint32_t *buf, int buf_w, int buf_h,
     if (c->checked) {
         /* Simple checkmark: two short diagonal strokes */
         for (int i = 0; i < 5; i++) {
-            gui_fill_rect(buf, buf_w, buf_h, c->x + 3 + i, c->y + 7 + i, 2, 2, 0xFF0D1117u);
-            gui_fill_rect(buf, buf_w, buf_h, c->x + 7 + i, c->y + 11 - i, 2, 2, 0xFF0D1117u);
+            gui_fill_rect(buf, buf_w, buf_h, c->x + 3 + i, c->y + 7 + i, 2, 2, TH_ARGB(TH_ON_ACCENT));
+            gui_fill_rect(buf, buf_w, buf_h, c->x + 7 + i, c->y + 11 - i, 2, 2, TH_ARGB(TH_ON_ACCENT));
         }
     }
     if (c->label && c->label[0]) {

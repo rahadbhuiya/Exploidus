@@ -29,10 +29,10 @@ static int64_t start_daemon(const char *name, const char *path)
 void main(void)
 {
     println("");
-    println("╔═══════════════════════════════════════════╗");
-    println("║     Exploidus Init System  v0.3.0         ║");
-    println("║     Type 'alien' for graphical mode     ║");
-    println("╚═══════════════════════════════════════════╝");
+    println("+-------------------------------------------+");
+    println("|     Exploidus Init System  v0.3.0         |");
+    println("|     Type 'alien' for graphical mode       |");
+    println("+-------------------------------------------+");
     println("");
     println("[INIT] PID 1 — Exploidus Init");
     println("[INIT] Headless server mode (default)");
@@ -57,7 +57,7 @@ void main(void)
         reboot();
     }
     print("[INIT] Shell PID="); print_uint((uint64_t)shell_pid); print("\n");
-    println("─────────────────────────────────────────────────");
+    println("---------------------------------------------");
     println("");
 
     waitpid(shell_pid);

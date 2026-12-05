@@ -3,7 +3,7 @@
  *
  * Reusable, high-performance widget toolkit for native Exploidus desktop apps.
  * Features:
- *   - Dark cyan (0x00E5FF) & neon green (0x00FF66) cybersecurity aesthetic.
+ *   - Colours come from compositor/theme.h (one cyan accent; green/amber/red = real status).
  *   - Widgets: Window, Button, TextBox, ListView, Panel, Menu, Canvas, Checkbox.
  *   - Direct 32-bpp ARGB pixel buffer rendering with zero dynamic heap dependencies.
  */
@@ -19,19 +19,21 @@
 #endif
 
 #include "../../compositor/gui_font.h"
+#include "../../compositor/theme.h"
 
-#define EXUI_COL_BG           0xFF0A0F14u   /* Deep obsidian background */
-#define EXUI_COL_SURFACE      0xFF121B24u   /* Elevated window surface */
-#define EXUI_COL_ELEVATED     0xFF1A2634u   /* Cards, panels, headers */
-#define EXUI_COL_BORDER       0xFF22384Du   /* Muted structural border */
-#define EXUI_COL_BORDER_GLOW  0xFF00E5FFu   /* Active neon cyan border glow */
-#define EXUI_COL_CYAN         0xFF00E5FFu   /* Primary neon cyan accent */
-#define EXUI_COL_GREEN        0xFF00FF66u   /* Secondary neon green (security/status) */
-#define EXUI_COL_AMBER        0xFFFFB300u   /* Warning status */
-#define EXUI_COL_RED          0xFFFF3366u   /* Alert / error / close */
-#define EXUI_COL_TEXT_PRI     0xFFE0F7FAu   /* Crisp ice-white primary text */
-#define EXUI_COL_TEXT_SEC     0xFF78909Cu   /* Slate cyan secondary text */
-#define EXUI_COL_TEXT_MUTED   0xFF455A64u   /* Dim text */
+#define EXUI_COL_BG           TH_ARGB(TH_BG)
+#define EXUI_COL_SURFACE      TH_ARGB(TH_SURFACE)
+#define EXUI_COL_ELEVATED     TH_ARGB(TH_ELEVATED)
+#define EXUI_COL_BORDER       TH_ARGB(TH_BORDER)
+#define EXUI_COL_BORDER_GLOW  TH_ARGB(TH_ACCENT)
+#define EXUI_COL_CYAN         TH_ARGB(TH_ACCENT)
+#define EXUI_COL_GREEN        TH_ARGB(TH_OK)        /* real "ok" status only */
+#define EXUI_COL_AMBER        TH_ARGB(TH_WARN)
+#define EXUI_COL_RED          TH_ARGB(TH_ERR)
+#define EXUI_COL_UNKNOWN      TH_ARGB(TH_UNKNOWN)   /* not checked yet */
+#define EXUI_COL_TEXT_PRI     TH_ARGB(TH_TEXT)
+#define EXUI_COL_TEXT_SEC     TH_ARGB(TH_TEXT_2)
+#define EXUI_COL_TEXT_MUTED   TH_ARGB(TH_TEXT_3)
 
 static inline void exui_fill_rect(uint32_t *buf, int buf_w, int buf_h,
                                   int x, int y, int w, int h, uint32_t col)
@@ -99,7 +101,7 @@ static inline void exui_button_draw(uint32_t *buf, int buf_w, int buf_h,
                                     const exui_button_t *btn)
 {
     uint32_t bg = btn->pressed ? EXUI_COL_ELEVATED :
-                  (btn->hovered ? 0xFF223446u : EXUI_COL_SURFACE);
+                  (btn->hovered ? TH_ARGB(TH_HOVER) : EXUI_COL_SURFACE);
     uint32_t border = btn->hovered ? (btn->accent_col ? btn->accent_col : EXUI_COL_CYAN) : EXUI_COL_BORDER;
     uint32_t fg = btn->hovered ? EXUI_COL_TEXT_PRI : EXUI_COL_TEXT_SEC;
 
