@@ -141,8 +141,8 @@ Terminal 2:
     clear           Clear screen
     cap             Show capability info
     rahu install    Install package (downloads from registry)
-    rahu remove     Remove package (stub — not yet implemented)
-    rahu list       List installed packages (stub — use 'ls /bin')
+    rahu remove     Remove installed package and its manifest
+    rahu list       List installed packages (/var/rahu/installed + /bin)
     rahu search     Search local package index
     rahu update     Refresh local package index
     mount <dev> <mountpoint>   Mount a block device (e.g. mount usb0 /media/usb0)

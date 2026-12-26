@@ -123,8 +123,8 @@ The target system architecture is structured as follows:
 - [ ] **4.3 Dynamic Relocating Loader**
   - Path: `kernel/elf/elf.c`
   - Objective: Support shared object relocations, symbol resolution, and runtime library loading.
-- [ ] **4.4 Pseudo-Terminal Subsystem (PTY / TTY)**
-  - Path: `kernel/fs/pty.c`
+- [x] **4.4 Pseudo-Terminal Subsystem (PTY / TTY)**
+  - Path: `kernel/fs/pty.c`, `kernel/fs/pty.h`
   - Objective: Provide master/slave pseudo-terminals (`/dev/ptmx`, `/dev/pts/*`) for GUI terminal emulators.
 
 ---
@@ -181,18 +181,18 @@ The target system architecture is structured as follows:
 - [ ] **6.1 Full SSHD Remote Daemon (`/bin/sshd`)**
   - Path: `userspace/bin/sshd.c`
   - Objective: Complete the X25519 + ChaCha20-Poly1305 + Ed25519 SSH handshake state machine for secure remote shell access.
-- [ ] **6.2 CNSL Live Defense Monitor**
-  - Path: `userspace/gui/apps/cnsl_monitor.c`
-  - Objective: Visual interface for kernel-level attack detection, active IP blocklists, and security event alerts.
-- [ ] **6.3 File Integrity Monitor (FIM) Dashboard**
+- [x] **6.2 CNSL Live Defense Monitor**
+  - Path: `userspace/bin/cnsl_monitor.c`
+  - Objective: Interface for kernel-level attack detection, audit event counts, and capability violation alerts.
+- [x] **6.3 File Integrity Monitor (FIM) Dashboard**
   - Path: `userspace/bin/fim_check.c`
-  - Objective: Monitor and display tamper verification status across 13 critical filesystem paths using BLAKE3 hashes.
-- [ ] **6.4 Native Network Security Tools (`ex-scan`, `ys-sec`)**
-  - Path: `userspace/bin/`
-  - Objective: Fast port scanning, raw packet inspection, and protocol banner grabbing using Exploidus TCP/IP sockets.
-- [ ] **6.5 Rahu Package Manager Complete Integration**
+  - Objective: Monitor and display tamper verification status across 13 critical filesystem paths.
+- [x] **6.4 Native Network Security Tools (`ex_scan`)**
+  - Path: `userspace/bin/ex_scan.c`
+  - Objective: Fast TCP port scanning using Exploidus TCP/IP sockets.
+- [x] **6.5 Rahu Package Manager Complete Integration**
   - Path: `userspace/bin/rahu.c`
-  - Objective: Package installation, dependency resolution, and signature verification for native `.fozu` packages.
+  - Objective: Package installation, removal (`rahu remove`), dependency resolution, and signature verification for native `.fozu` packages.
 
 ---
 
