@@ -125,6 +125,7 @@ EXEDITOR_C_SRCS := userspace/bin/exeditor.c
 FIMCHK_C_SRCS   := userspace/bin/fim_check.c
 EXSCAN_C_SRCS   := userspace/bin/ex_scan.c
 CNSLMON_C_SRCS  := userspace/bin/cnsl_monitor.c
+EXINST_C_SRCS   := userspace/bin/ex_installer.c
 SHELL_ASM_SRCS := userspace/libc/crt0.asm userspace/libc/setjmp.asm
 
 LIBC_C_SRCS := \
@@ -172,6 +173,7 @@ EXEDITOR_OBJS := $(patsubst %.c, build/%.o, $(EXEDITOR_C_SRCS))
 FIMCHK_OBJS   := $(patsubst %.c, build/%.o, $(FIMCHK_C_SRCS))
 EXSCAN_OBJS   := $(patsubst %.c, build/%.o, $(EXSCAN_C_SRCS))
 CNSLMON_OBJS  := $(patsubst %.c, build/%.o, $(CNSLMON_C_SRCS))
+EXINST_OBJS   := $(patsubst %.c, build/%.o, $(EXINST_C_SRCS))
 SA_OBJS  := $(patsubst %.asm, build/%.o, $(SHELL_ASM_SRCS))
 # CRT + libc for bin/* programs
 BIN_OBJS := $(SA_OBJS) $(LIBC_OBJS)
@@ -185,7 +187,7 @@ ALL_KOBJS := $(KC_OBJS) $(KA_OBJS)
 # PRIMARY TARGETS
 
 
-all: build/exploidus.elf build/userspace/shell/exploish.elf build/userspace/bin/hello.elf build/userspace/bin/auditd.elf build/userspace/bin/init.elf build/userspace/bin/httpd.elf build/userspace/bin/httptest.elf build/userspace/yolish/ys.elf build/userspace/bin/rahu.elf build/userspace/compositor/compositor.elf build/userspace/bin/gui_demo.elf build/userspace/bin/terminal.elf build/userspace/bin/exfiles.elf build/userspace/bin/exeditor.elf build/userspace/bin/fim_check.elf build/userspace/bin/ex_scan.elf build/userspace/bin/cnsl_monitor.elf build/userspace/lua/lua.elf build/userspace/bin/sigtest.elf build/userspace/bin/chmodtest.elf build/userspace/bin/gidtest.elf build/userspace/bin/udptest.elf build/userspace/bin/aslrtest.elf build/userspace/bin/exectarget.elf build/userspace/bin/exectest.elf build/userspace/bin/sshd.elf
+all: build/exploidus.elf build/userspace/shell/exploish.elf build/userspace/bin/hello.elf build/userspace/bin/auditd.elf build/userspace/bin/init.elf build/userspace/bin/httpd.elf build/userspace/bin/httptest.elf build/userspace/yolish/ys.elf build/userspace/bin/rahu.elf build/userspace/compositor/compositor.elf build/userspace/bin/gui_demo.elf build/userspace/bin/terminal.elf build/userspace/bin/exfiles.elf build/userspace/bin/exeditor.elf build/userspace/bin/fim_check.elf build/userspace/bin/ex_scan.elf build/userspace/bin/cnsl_monitor.elf build/userspace/bin/ex_installer.elf build/userspace/lua/lua.elf build/userspace/bin/sigtest.elf build/userspace/bin/chmodtest.elf build/userspace/bin/gidtest.elf build/userspace/bin/udptest.elf build/userspace/bin/aslrtest.elf build/userspace/bin/exectarget.elf build/userspace/bin/exectest.elf build/userspace/bin/sshd.elf
 
 build/userspace/bin/httptest.elf: $(BIN_OBJS) $(HTT_OBJS) userspace/bin/pie.ld
 	@mkdir -p $(dir $@)
@@ -294,6 +296,12 @@ build/userspace/bin/cnsl_monitor.elf: $(BIN_OBJS) $(CNSLMON_OBJS) userspace/bin/
 	@mkdir -p $(dir $@)
 	@echo "[LD]  cnsl_monitor -> $@"
 	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(CNSLMON_OBJS)
+	x86_64-elf-strip --strip-debug $@
+
+build/userspace/bin/ex_installer.elf: $(BIN_OBJS) $(EXINST_OBJS) userspace/bin/pie.ld
+	@mkdir -p $(dir $@)
+	@echo "[LD]  ex_installer -> $@"
+	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(EXINST_OBJS)
 	x86_64-elf-strip --strip-debug $@
 
 build/userspace/compositor/compositor.elf: $(BIN_OBJS) $(COMP_OBJS) userspace/bin/pie.ld
