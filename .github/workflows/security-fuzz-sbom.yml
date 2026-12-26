@@ -1,0 +1,49 @@
+name: Security, Fuzz & SBOM
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  stress-and-fuzz:
+    name: Host Stress Tests & libFuzzer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends clang
+
+      - name: Run host PTY & BLAKE3 stress tests (ASan + UBSan)
+        run: |
+          clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
+            tests/test_pty.c -o /tmp/test_pty && /tmp/test_pty
+          clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
+            tests/stress_host.c kernel/crypto/blake3.c -o /tmp/stress_host && /tmp/stress_host
+
+      - name: Build and run libFuzzer (15s)
+        run: |
+          clang -std=c11 -O1 -g -fsanitize=fuzzer,address,undefined -fno-omit-frame-pointer \
+            tests/fuzz_kernel_crypto.c kernel/crypto/blake3.c -o /tmp/fuzz_exploidus
+          ASAN_OPTIONS=detect_leaks=0 /tmp/fuzz_exploidus -max_total_time=15 -rss_limit_mb=2048
+
+  sbom:
+    name: Generate CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: exploidus-sbom.cdx.json
+
+      - name: Upload SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: exploidus-sbom
+          path: exploidus-sbom.cdx.json
