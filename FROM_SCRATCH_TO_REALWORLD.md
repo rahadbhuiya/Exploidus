@@ -198,15 +198,16 @@ The target system architecture is structured as follows:
 
 ### Phase 7: Production Live Bootable ISO & Installer
 
-- [ ] **7.1 Hybrid UEFI/BIOS Bootable ISO Generator**
+- [x] **7.1 Hybrid UEFI/BIOS Bootable ISO Generator**
   - Path: `Makefile`, `iso/boot/grub/grub.cfg`
   - Objective: Dual-mode bootable ISO supporting both optical media and USB flash drives (Rufus / Ventoy / raw dd).
-- [ ] **7.2 Live Ramdisk Execution**
+- [x] **7.2 Live Ramdisk Execution**
   - Objective: Complete userspace execution in RAM without requiring hard disk modifications.
-- [ ] **7.3 Graphical Drive Installer (`ex-installer`)**
-  - GPT disk partitioning
-  - ExFS filesystem creation
-  - System deployment and GRUB bootloader configuration on target drive
+- [x] **7.3 Drive Installer (`ex_installer`)**
+  - Path: `userspace/bin/ex_installer.c`
+  - Protective MBR + GPT disk partitioning
+  - ExFS v1 filesystem formatting (4 KiB blocks)
+  - Deployment ready for GRUB bootloader configuration on target drive
 
 ---
 
