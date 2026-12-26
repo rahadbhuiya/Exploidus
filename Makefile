@@ -68,7 +68,7 @@ KERNEL_C_SRCS := \
     kernel/drivers/vga.c kernel/drivers/serial.c \
     kernel/drivers/pci.c kernel/drivers/ahci.c kernel/drivers/nvme.c \
     kernel/drivers/keyboard.c kernel/drivers/fb.c kernel/drivers/font.c kernel/drivers/mouse.c kernel/drivers/fb_console.c kernel/drivers/ata.c kernel/drivers/driver.c kernel/drivers/rtc.c kernel/drivers/blockdev.c kernel/drivers/ramdisk.c \
-    kernel/fs/vfs/vfs.c kernel/fs/exfs/exfs.c kernel/fs/pipe.c \
+    kernel/fs/vfs/vfs.c kernel/fs/exfs/exfs.c kernel/fs/pipe.c kernel/fs/pty.c \
     kernel/elf/elf.c \
     kernel/net/net.c kernel/net/netstack.c \
     kernel/net/arp/arp.c kernel/net/ip/ip.c \
@@ -122,6 +122,9 @@ GUI_DEMO_C_SRCS := userspace/bin/gui_demo.c
 TERMINAL_C_SRCS := userspace/bin/terminal.c
 EXFILES_C_SRCS  := userspace/bin/exfiles.c
 EXEDITOR_C_SRCS := userspace/bin/exeditor.c
+FIMCHK_C_SRCS   := userspace/bin/fim_check.c
+EXSCAN_C_SRCS   := userspace/bin/ex_scan.c
+CNSLMON_C_SRCS  := userspace/bin/cnsl_monitor.c
 SHELL_ASM_SRCS := userspace/libc/crt0.asm userspace/libc/setjmp.asm
 
 LIBC_C_SRCS := \
@@ -166,6 +169,9 @@ GUI_DEMO_OBJS := $(patsubst %.c, build/%.o, $(GUI_DEMO_C_SRCS))
 TERMINAL_OBJS := $(patsubst %.c, build/%.o, $(TERMINAL_C_SRCS))
 EXFILES_OBJS  := $(patsubst %.c, build/%.o, $(EXFILES_C_SRCS))
 EXEDITOR_OBJS := $(patsubst %.c, build/%.o, $(EXEDITOR_C_SRCS))
+FIMCHK_OBJS   := $(patsubst %.c, build/%.o, $(FIMCHK_C_SRCS))
+EXSCAN_OBJS   := $(patsubst %.c, build/%.o, $(EXSCAN_C_SRCS))
+CNSLMON_OBJS  := $(patsubst %.c, build/%.o, $(CNSLMON_C_SRCS))
 SA_OBJS  := $(patsubst %.asm, build/%.o, $(SHELL_ASM_SRCS))
 # CRT + libc for bin/* programs
 BIN_OBJS := $(SA_OBJS) $(LIBC_OBJS)
@@ -179,7 +185,7 @@ ALL_KOBJS := $(KC_OBJS) $(KA_OBJS)
 # PRIMARY TARGETS
 
 
-all: build/exploidus.elf build/userspace/shell/exploish.elf build/userspace/bin/hello.elf build/userspace/bin/auditd.elf build/userspace/bin/init.elf build/userspace/bin/httpd.elf build/userspace/bin/httptest.elf build/userspace/yolish/ys.elf build/userspace/bin/rahu.elf build/userspace/compositor/compositor.elf build/userspace/bin/gui_demo.elf build/userspace/bin/terminal.elf build/userspace/bin/exfiles.elf build/userspace/bin/exeditor.elf build/userspace/lua/lua.elf build/userspace/bin/sigtest.elf build/userspace/bin/chmodtest.elf build/userspace/bin/gidtest.elf build/userspace/bin/udptest.elf build/userspace/bin/aslrtest.elf build/userspace/bin/exectarget.elf build/userspace/bin/exectest.elf build/userspace/bin/sshd.elf
+all: build/exploidus.elf build/userspace/shell/exploish.elf build/userspace/bin/hello.elf build/userspace/bin/auditd.elf build/userspace/bin/init.elf build/userspace/bin/httpd.elf build/userspace/bin/httptest.elf build/userspace/yolish/ys.elf build/userspace/bin/rahu.elf build/userspace/compositor/compositor.elf build/userspace/bin/gui_demo.elf build/userspace/bin/terminal.elf build/userspace/bin/exfiles.elf build/userspace/bin/exeditor.elf build/userspace/bin/fim_check.elf build/userspace/bin/ex_scan.elf build/userspace/bin/cnsl_monitor.elf build/userspace/lua/lua.elf build/userspace/bin/sigtest.elf build/userspace/bin/chmodtest.elf build/userspace/bin/gidtest.elf build/userspace/bin/udptest.elf build/userspace/bin/aslrtest.elf build/userspace/bin/exectarget.elf build/userspace/bin/exectest.elf build/userspace/bin/sshd.elf
 
 build/userspace/bin/httptest.elf: $(BIN_OBJS) $(HTT_OBJS) userspace/bin/pie.ld
 	@mkdir -p $(dir $@)
@@ -270,6 +276,24 @@ build/userspace/bin/rahu.elf: $(BIN_OBJS) $(RH_OBJS) userspace/bin/pie.ld
 	@mkdir -p $(dir $@)
 	@echo "[LD]  rahu   -> $@"
 	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(RH_OBJS)
+	x86_64-elf-strip --strip-debug $@
+
+build/userspace/bin/fim_check.elf: $(BIN_OBJS) $(FIMCHK_OBJS) userspace/bin/pie.ld
+	@mkdir -p $(dir $@)
+	@echo "[LD]  fim_check -> $@"
+	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(FIMCHK_OBJS)
+	x86_64-elf-strip --strip-debug $@
+
+build/userspace/bin/ex_scan.elf: $(BIN_OBJS) $(EXSCAN_OBJS) userspace/bin/pie.ld
+	@mkdir -p $(dir $@)
+	@echo "[LD]  ex_scan -> $@"
+	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(EXSCAN_OBJS)
+	x86_64-elf-strip --strip-debug $@
+
+build/userspace/bin/cnsl_monitor.elf: $(BIN_OBJS) $(CNSLMON_OBJS) userspace/bin/pie.ld
+	@mkdir -p $(dir $@)
+	@echo "[LD]  cnsl_monitor -> $@"
+	$(LD) -T userspace/bin/pie.ld $(PIE_LDFLAGS) -o $@ $(BIN_OBJS) $(CNSLMON_OBJS)
 	x86_64-elf-strip --strip-debug $@
 
 build/userspace/compositor/compositor.elf: $(BIN_OBJS) $(COMP_OBJS) userspace/bin/pie.ld
