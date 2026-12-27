@@ -44,6 +44,19 @@ void main(void)
     start_daemon("httpd",  "/bin/httpd");
     start_daemon("sshd",   "/bin/sshd");
 
+    /* Optional GUI: auto-start compositor if /etc/gui.conf is enabled */
+    {
+        int gfd = open("/etc/gui.conf", O_RDONLY);
+        if (gfd >= 0) {
+            char gbuf[16];
+            ssize_t gn = read(gfd, gbuf, sizeof(gbuf) - 1);
+            close(gfd);
+            if (gn > 0 && (gbuf[0] == '1' || gbuf[0] == 'e' || gbuf[0] == 'y')) {
+                start_daemon("compositor", "/bin/compositor");
+            }
+        }
+    }
+
     println("");
     println("[INIT] All services started.");
     println("[INIT] Starting interactive shell...");

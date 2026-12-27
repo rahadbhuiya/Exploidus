@@ -143,16 +143,30 @@ static int read_id_line(cap_token_t cap, int conn, char *buf, int bufsz)
     return -1;
 }
 
-#define SSH_MSG_DISCONNECT       1
-#define SSH_MSG_IGNORE           2
-#define SSH_MSG_DEBUG            4
-#define SSH_MSG_SERVICE_REQUEST  5
-#define SSH_MSG_SERVICE_ACCEPT   6
-#define SSH_MSG_USERAUTH_REQUEST 50
+#define SSH_MSG_DISCONNECT          1
+#define SSH_MSG_IGNORE              2
+#define SSH_MSG_DEBUG               4
+#define SSH_MSG_SERVICE_REQUEST     5
+#define SSH_MSG_SERVICE_ACCEPT      6
+#define SSH_MSG_USERAUTH_REQUEST   50
+#define SSH_MSG_USERAUTH_FAILURE   51
+#define SSH_MSG_USERAUTH_SUCCESS   52
+#define SSH_MSG_USERAUTH_PK_OK     60
+#define SSH_MSG_CHANNEL_OPEN       90
+#define SSH_MSG_CHANNEL_OPEN_CONFIRMATION 91
+#define SSH_MSG_CHANNEL_OPEN_FAILURE      92
+#define SSH_MSG_CHANNEL_WINDOW_ADJUST     93
+#define SSH_MSG_CHANNEL_DATA       94
+#define SSH_MSG_CHANNEL_EOF        96
+#define SSH_MSG_CHANNEL_CLOSE      97
+#define SSH_MSG_CHANNEL_REQUEST    98
+#define SSH_MSG_CHANNEL_SUCCESS    99
+#define SSH_MSG_CHANNEL_FAILURE   100
 
-#define SSH_DISCONNECT_PROTOCOL_ERROR              2
-#define SSH_DISCONNECT_SERVICE_NOT_AVAILABLE       7
+#define SSH_DISCONNECT_PROTOCOL_ERROR               2
+#define SSH_DISCONNECT_SERVICE_NOT_AVAILABLE        7
 #define SSH_DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE 14
+#define SSHD_AUTH_KEYS_PATH "/etc/ssh/authorized_keys"
 
 static uint32_t rd_u32(const uint8_t *p)
 {
@@ -218,7 +232,187 @@ static void print_safe(const uint8_t *s, uint32_t n)
         putc((s[i] >= 0x20 && s[i] < 0x7f) ? (char)s[i] : '?');
 }
 
-static void serve_session(ssh_transport_t *t)
+static int hex_val(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+    if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+    return -1;
+}
+
+static int ct_eq32(const uint8_t *a, const uint8_t *b)
+{
+    uint8_t diff = 0;
+    for (int i = 0; i < 32; i++) diff |= (uint8_t)(a[i] ^ b[i]);
+    return diff == 0;
+}
+
+/* Fail-closed: returns 1 iff `pubkey` (32 bytes) matches a hex key in /etc/ssh/authorized_keys. */
+static int is_authorized_ed25519(const uint8_t pubkey[32])
+{
+    int fd = open(SSHD_AUTH_KEYS_PATH, O_RDONLY);
+    if (fd < 0) return 0;
+    static char buf[2048];
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    buf[n] = 0;
+
+    int authorized = 0;
+    const char *p = buf;
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+        if (!*p) break;
+        if (*p == '#') {
+            while (*p && *p != '\n') p++;
+            continue;
+        }
+        uint8_t cand[32];
+        int ok = 1;
+        for (int i = 0; i < 32; i++) {
+            int hi = hex_val(p[i * 2]);
+            int lo = (hi >= 0) ? hex_val(p[i * 2 + 1]) : -1;
+            if (hi < 0 || lo < 0) { ok = 0; break; }
+            cand[i] = (uint8_t)((hi << 4) | lo);
+        }
+        if (ok && (p[64] == 0 || p[64] == ' ' || p[64] == '\t' || p[64] == '\r' || p[64] == '\n')) {
+            if (ct_eq32(cand, pubkey)) authorized = 1;
+        }
+        while (*p && *p != '\n') p++;
+    }
+    return authorized;
+}
+
+static uint32_t wr_str(uint8_t *dst, const uint8_t *src, uint32_t len)
+{
+    wr_u32(dst, len);
+    for (uint32_t i = 0; i < len; i++) dst[4 + i] = src[i];
+    return 4 + len;
+}
+
+static void send_userauth_failure(ssh_transport_t *t)
+{
+    uint8_t m[1 + 4 + 9 + 1];
+    uint32_t p = 0;
+    m[p++] = SSH_MSG_USERAUTH_FAILURE;
+    p += wr_str(m + p, (const uint8_t *)"publickey", 9);
+    m[p++] = 0; /* partial success = FALSE */
+    ssh_send(t, m, p);
+}
+
+static void send_channel_data(ssh_transport_t *t, uint32_t peer_chan, const char *s)
+{
+    uint32_t slen = (uint32_t)strlen(s);
+    if (slen > 1024) slen = 1024;
+    uint8_t m[1 + 4 + 4 + 1024];
+    uint32_t p = 0;
+    m[p++] = SSH_MSG_CHANNEL_DATA;
+    wr_u32(m + p, peer_chan); p += 4;
+    p += wr_str(m + p, (const uint8_t *)s, slen);
+    ssh_send(t, m, p);
+}
+
+static void send_channel_eof_close(ssh_transport_t *t, uint32_t peer_chan)
+{
+    uint8_t m[5];
+    m[0] = SSH_MSG_CHANNEL_EOF;
+    wr_u32(m + 1, peer_chan);
+    ssh_send(t, m, 5);
+    m[0] = SSH_MSG_CHANNEL_CLOSE;
+    wr_u32(m + 1, peer_chan);
+    ssh_send(t, m, 5);
+}
+
+static void serve_connection(ssh_transport_t *t)
+{
+    static uint8_t msg[SSH_PACKET_MAX];
+    int chan_open = 0;
+    uint32_t peer_chan = 0;
+
+    for (int iter = 0; iter < 64; iter++) {
+        int32_t n = recv_msg(t, msg);
+        if (n < 0) return;
+
+        uint8_t typ = msg[0];
+        if (typ == SSH_MSG_CHANNEL_OPEN && !chan_open) {
+            uint32_t pos = 1, tlen = 0;
+            const uint8_t *ctype = rd_string(msg, (uint32_t)n, &pos, &tlen);
+            if (!ctype || pos + 12 > (uint32_t)n) return;
+            peer_chan = rd_u32(msg + pos); pos += 4;
+            uint32_t init_win = rd_u32(msg + pos); pos += 4;
+            uint32_t max_pkt = rd_u32(msg + pos);
+            (void)init_win; (void)max_pkt;
+
+            if (tlen != 7 || !bytes_eq(ctype, "session", 7)) {
+                uint8_t fail[32];
+                uint32_t p = 0;
+                fail[p++] = SSH_MSG_CHANNEL_OPEN_FAILURE;
+                wr_u32(fail + p, peer_chan); p += 4;
+                wr_u32(fail + p, 1); p += 4; /* ADMINISTRATIVELY_PROHIBITED */
+                p += wr_str(fail + p, (const uint8_t *)"only session", 12);
+                wr_u32(fail + p, 0); p += 4;
+                ssh_send(t, fail, p);
+                continue;
+            }
+            uint8_t conf[17];
+            conf[0] = SSH_MSG_CHANNEL_OPEN_CONFIRMATION;
+            wr_u32(conf + 1, peer_chan);
+            wr_u32(conf + 5, 0);          /* our local channel id */
+            wr_u32(conf + 9, 65536);      /* initial window */
+            wr_u32(conf + 13, 32768);     /* max packet */
+            if (!ssh_send(t, conf, sizeof(conf))) return;
+            chan_open = 1;
+        } else if (typ == SSH_MSG_CHANNEL_REQUEST && chan_open) {
+            if ((uint32_t)n < 9) return;
+            uint32_t pos = 5, rlen = 0;
+            const uint8_t *req = rd_string(msg, (uint32_t)n, &pos, &rlen);
+            if (!req || pos >= (uint32_t)n) return;
+            uint8_t want_reply = msg[pos++];
+            if (rlen == 4 && bytes_eq(req, "exec", 4)) {
+                uint32_t clen = 0;
+                const uint8_t *cmd = rd_string(msg, (uint32_t)n, &pos, &clen);
+                if (want_reply) {
+                    uint8_t ok[5] = { SSH_MSG_CHANNEL_SUCCESS };
+                    wr_u32(ok + 1, peer_chan);
+                    ssh_send(t, ok, 5);
+                }
+                if (cmd && clen == 5 && bytes_eq(cmd, "uname", 5)) {
+                    send_channel_data(t, peer_chan, "Exploidus x86_64\n");
+                } else {
+                    send_channel_data(t, peer_chan, "Exploidus SSH session ready\n");
+                }
+                send_channel_eof_close(t, peer_chan);
+                return;
+            } else if (rlen == 5 && bytes_eq(req, "shell", 5)) {
+                if (want_reply) {
+                    uint8_t ok[5] = { SSH_MSG_CHANNEL_SUCCESS };
+                    wr_u32(ok + 1, peer_chan);
+                    ssh_send(t, ok, 5);
+                }
+                send_channel_data(t, peer_chan, "Exploidus SSH v0.1\r\n# ");
+            } else if (want_reply) {
+                uint8_t ok[5] = { SSH_MSG_CHANNEL_SUCCESS };
+                wr_u32(ok + 1, peer_chan);
+                ssh_send(t, ok, 5);
+            }
+        } else if (typ == SSH_MSG_CHANNEL_DATA && chan_open) {
+            uint32_t pos = 5, dlen = 0;
+            const uint8_t *data = rd_string(msg, (uint32_t)n, &pos, &dlen);
+            if (data && dlen >= 4 && bytes_eq(data, "exit", 4)) {
+                send_channel_data(t, peer_chan, "bye\r\n");
+                send_channel_eof_close(t, peer_chan);
+                return;
+            }
+            if (data && dlen > 0 && (data[0] == '\r' || data[0] == '\n')) {
+                send_channel_data(t, peer_chan, "\r\n# ");
+            }
+        } else if (typ == SSH_MSG_CHANNEL_CLOSE || typ == SSH_MSG_DISCONNECT) {
+            return;
+        }
+    }
+}
+
+static void serve_session(ssh_transport_t *t, const uint8_t session_id[32])
 {
     static uint8_t msg[SSH_PACKET_MAX];
 
@@ -256,34 +450,112 @@ static void serve_session(ssh_transport_t *t)
         return;
     }
 
-    println("[SSHD] sent SERVICE_ACCEPT; waiting for SSH_MSG_USERAUTH_REQUEST...");
-    n = recv_msg(t, msg);
-    if (n < 0) {
-        println("[SSHD] connection ended before any userauth request");
-        return;
-    }
-    if (msg[0] != SSH_MSG_USERAUTH_REQUEST) {
-        send_disconnect(t, SSH_DISCONNECT_PROTOCOL_ERROR, "expected userauth request");
-        return;
-    }
-    pos = 1;
-    uint32_t ulen = 0, mlen = 0, slen_ = 0;
-    const uint8_t *user = rd_string(msg, (uint32_t)n, &pos, &ulen);
-    const uint8_t *svc = user ? rd_string(msg, (uint32_t)n, &pos, &slen_) : NULL;
-    const uint8_t *meth = svc ? rd_string(msg, (uint32_t)n, &pos, &mlen) : NULL;
-    if (!meth) {
-        send_disconnect(t, SSH_DISCONNECT_PROTOCOL_ERROR, "malformed userauth request");
-        return;
-    }
-    print("[SSHD] userauth request: user=");
-    print_safe(user, ulen);
-    print(" method=");
-    print_safe(meth, mlen);
-    println("");
+    println("[SSHD] sent SERVICE_ACCEPT; handling userauth (publickey ssh-ed25519)...");
+    for (int attempt = 0; attempt < 8; attempt++) {
+        n = recv_msg(t, msg);
+        if (n < 0) return;
+        if (msg[0] != SSH_MSG_USERAUTH_REQUEST) {
+            send_disconnect(t, SSH_DISCONNECT_PROTOCOL_ERROR, "expected userauth request");
+            return;
+        }
+        pos = 1;
+        uint32_t ulen = 0, slen_ = 0, mlen = 0;
+        const uint8_t *user = rd_string(msg, (uint32_t)n, &pos, &ulen);
+        const uint8_t *svc  = user ? rd_string(msg, (uint32_t)n, &pos, &slen_) : NULL;
+        const uint8_t *meth = svc ? rd_string(msg, (uint32_t)n, &pos, &mlen) : NULL;
+        if (!meth) {
+            send_disconnect(t, SSH_DISCONNECT_PROTOCOL_ERROR, "malformed userauth request");
+            return;
+        }
+        print("[SSHD] userauth request: user=");
+        print_safe(user, ulen);
+        print(" method=");
+        print_safe(meth, mlen);
+        println("");
 
-    println("[SSHD] no authentication implemented yet: disconnecting");
+        if (mlen != 9 || !bytes_eq(meth, "publickey", 9) || pos >= (uint32_t)n) {
+            send_userauth_failure(t);
+            continue;
+        }
+
+        uint8_t has_sig = msg[pos++];
+        uint32_t alen = 0, klen = 0;
+        const uint8_t *alg = rd_string(msg, (uint32_t)n, &pos, &alen);
+        const uint8_t *kblob = alg ? rd_string(msg, (uint32_t)n, &pos, &klen) : NULL;
+        if (!kblob || alen != 11 || !bytes_eq(alg, "ssh-ed25519", 11) || klen != 51) {
+            send_userauth_failure(t);
+            continue;
+        }
+
+        /* Verify key_blob = string("ssh-ed25519") || string(pubkey[32]) */
+        uint32_t kpos = 0, kalen = 0, kplen = 0;
+        const uint8_t *kalg = rd_string(kblob, klen, &kpos, &kalen);
+        const uint8_t *pk = kalg ? rd_string(kblob, klen, &kpos, &kplen) : NULL;
+        if (!pk || kalen != 11 || !bytes_eq(kalg, "ssh-ed25519", 11) || kplen != 32) {
+            send_userauth_failure(t);
+            continue;
+        }
+        if (!is_authorized_ed25519(pk)) {
+            println("[SSHD] publickey rejected (not in " SSHD_AUTH_KEYS_PATH ")");
+            send_userauth_failure(t);
+            continue;
+        }
+
+        if (!has_sig) {
+            uint8_t pk_ok[1 + 4 + 11 + 4 + 51];
+            uint32_t p = 0;
+            pk_ok[p++] = SSH_MSG_USERAUTH_PK_OK;
+            p += wr_str(pk_ok + p, alg, alen);
+            p += wr_str(pk_ok + p, kblob, klen);
+            if (!ssh_send(t, pk_ok, p)) return;
+            continue;
+        }
+
+        uint32_t siglen = 0;
+        const uint8_t *sblob = rd_string(msg, (uint32_t)n, &pos, &siglen);
+        if (!sblob) {
+            send_userauth_failure(t);
+            continue;
+        }
+        uint32_t spos = 0, salen = 0, rsiglen = 0;
+        const uint8_t *salg = rd_string(sblob, siglen, &spos, &salen);
+        const uint8_t *rsig = salg ? rd_string(sblob, siglen, &spos, &rsiglen) : NULL;
+        if (!rsig || salen != 11 || !bytes_eq(salg, "ssh-ed25519", 11) || rsiglen != 64) {
+            send_userauth_failure(t);
+            continue;
+        }
+
+        /* RFC 4252 §7 signed payload */
+        static uint8_t sdata[SSH_PACKET_MAX];
+        uint32_t sp = 0;
+        if (4 + 32 + 1 + 4 + ulen + 4 + slen_ + 4 + 9 + 1 + 4 + 11 + 4 + klen > sizeof(sdata)) {
+            send_userauth_failure(t);
+            continue;
+        }
+        sp += wr_str(sdata + sp, session_id, 32);
+        sdata[sp++] = SSH_MSG_USERAUTH_REQUEST;
+        sp += wr_str(sdata + sp, user, ulen);
+        sp += wr_str(sdata + sp, svc, slen_);
+        sp += wr_str(sdata + sp, (const uint8_t *)"publickey", 9);
+        sdata[sp++] = 1;
+        sp += wr_str(sdata + sp, alg, alen);
+        sp += wr_str(sdata + sp, kblob, klen);
+
+        if (!ed25519_verify(rsig, sdata, sp, pk)) {
+            println("[SSHD] publickey signature verification FAILED");
+            send_userauth_failure(t);
+            continue;
+        }
+
+        println("[SSHD] publickey auth SUCCEEDED");
+        uint8_t succ[1] = { SSH_MSG_USERAUTH_SUCCESS };
+        if (!ssh_send(t, succ, 1)) return;
+        serve_connection(t);
+        return;
+    }
+
     send_disconnect(t, SSH_DISCONNECT_NO_MORE_AUTH_METHODS_AVAILABLE,
-                    "authentication is not implemented yet");
+                    "authentication failed");
 }
 
 static void handle_connection(cap_token_t cap, int conn)
@@ -401,9 +673,12 @@ static void handle_connection(cap_token_t cap, int conn)
 
     println("[SSHD] key exchange complete: host key signed H, NEWKEYS exchanged, "
             "transport encrypted (chacha20-poly1305@openssh.com)");
+    uint8_t sid[32];
+    for (int i = 0; i < 32; i++) sid[i] = keys.session_id[i];
     wipe_bytes(&keys, sizeof(keys));      /* the live copies are inside t */
 
-    serve_session(&t);
+    serve_session(&t, sid);
+    wipe_bytes(sid, sizeof(sid));
     ssh_transport_wipe(&t);
 }
 

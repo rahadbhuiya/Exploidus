@@ -1238,6 +1238,122 @@ static Val call_builtin(const char *name,Node **args,int argc,Env *env){
         return make_int(cap.type==VT_CAP?cap.cap_perm:0);
     }
 
+    /* y.fs.* — direct file I/O builtins */
+    if(strcmp_u(name,"y.fs.read")==0){
+        int s=(argc>1)?1:0;
+        Val pv=eval_node(args[s],env);
+        int fd=open(pv.sval,O_RDONLY);
+        if(fd<0) return make_str("");
+        static char fbuf[4096];
+        int n=(int)read(fd,fbuf,4095);
+        close(fd);
+        if(n<0) n=0;
+        fbuf[n]=0;
+        return make_str(fbuf);
+    }
+    if(strcmp_u(name,"y.fs.write")==0){
+        int s=(argc>2)?1:0;
+        Val pv=eval_node(args[s],env);
+        Val dv=eval_node(args[s+1],env);
+        int fd=open(pv.sval,O_WRONLY|O_CREAT|O_TRUNC);
+        if(fd<0) return make_int(-1);
+        int n=(int)write(fd,dv.sval,(int)strlen(dv.sval));
+        close(fd);
+        return make_int(n);
+    }
+    if(strcmp_u(name,"y.fs.exists")==0){
+        int s=(argc>1)?1:0;
+        Val pv=eval_node(args[s],env);
+        vfs_stat_t st;
+        return make_bool(stat(pv.sval,&st)==0);
+    }
+    if(strcmp_u(name,"y.fs.delete")==0){
+        int s=(argc>1)?1:0;
+        Val pv=eval_node(args[s],env);
+        return make_bool(unlink(pv.sval)==0);
+    }
+
+    /* y.net.* — TCP/UDP/ICMP networking builtins */
+    if(strcmp_u(name,"y.net.tcp_connect")==0){
+        int s=(argc>2)?1:0;
+        Val ipv=eval_node(args[s],env);
+        uint16_t port=(uint16_t)val_int(eval_node(args[s+1],env));
+        uint32_t oct[4]={0,0,0,0};
+        int idx=0; const char *p=ipv.sval;
+        while(*p&&idx<4){
+            if(*p=='.'){idx++;p++;continue;}
+            if(*p<'0'||*p>'9') return make_int(-1);
+            oct[idx]=oct[idx]*10+(uint32_t)(*p-'0');
+            if(oct[idx]>255) return make_int(-1);
+            p++;
+        }
+        if(idx!=3) return make_int(-1);
+        cap_token_t ncap={0,0};
+        int fd=xsocket(ncap,SOCK_TCP);
+        if(fd<0) return make_int(-1);
+        if(xconnect(ncap,fd,IP4(oct[0],oct[1],oct[2],oct[3]),port)<0){
+            xclose(fd);
+            return make_int(-1);
+        }
+        return make_int(fd);
+    }
+    if(strcmp_u(name,"y.net.udp_open")==0){
+        cap_token_t ncap={0,0};
+        return make_int(xsocket(ncap,SOCK_UDP));
+    }
+    if(strcmp_u(name,"y.net.send")==0){
+        int s=(argc>2)?1:0;
+        int fd=(int)val_int(eval_node(args[s],env));
+        Val dv=eval_node(args[s+1],env);
+        cap_token_t ncap={0,0};
+        return make_int(xsend(ncap,fd,dv.sval,(uint16_t)strlen(dv.sval)));
+    }
+    if(strcmp_u(name,"y.net.recv")==0){
+        int s=(argc>1)?1:0;
+        int fd=(int)val_int(eval_node(args[s],env));
+        cap_token_t ncap={0,0};
+        static char nbuf[4096];
+        int n=xrecv(ncap,fd,nbuf,4095);
+        if(n<0) n=0;
+        nbuf[n]=0;
+        return make_str(nbuf);
+    }
+    if(strcmp_u(name,"y.net.close")==0){
+        int s=(argc>1)?1:0;
+        int fd=(int)val_int(eval_node(args[s],env));
+        xclose(fd);
+        return make_nil();
+    }
+    if(strcmp_u(name,"y.net.ifaddr")==0){
+        ip4_t ip=getifaddr();
+        static char ibuf[20];
+        int pos=0;
+        for(int o=3;o>=0;o--){
+            uint32_t v=(ip>>(o*8))&0xff;
+            if(v>=100) ibuf[pos++]=(char)('0'+(v/100));
+            if(v>=10)  ibuf[pos++]=(char)('0'+((v/10)%10));
+            ibuf[pos++]=(char)('0'+(v%10));
+            if(o>0) ibuf[pos++]='.';
+        }
+        ibuf[pos]=0;
+        return make_str(ibuf);
+    }
+    if(strcmp_u(name,"y.net.ping")==0){
+        int s=(argc>1)?1:0;
+        Val ipv=eval_node(args[s],env);
+        uint32_t oct[4]={0,0,0,0};
+        int idx=0; const char *p=ipv.sval;
+        while(*p&&idx<4){
+            if(*p=='.'){idx++;p++;continue;}
+            if(*p<'0'||*p>'9') return make_int(-1);
+            oct[idx]=oct[idx]*10+(uint32_t)(*p-'0');
+            if(oct[idx]>255) return make_int(-1);
+            p++;
+        }
+        if(idx!=3) return make_int(-1);
+        return make_int(ping(IP4(oct[0],oct[1],oct[2],oct[3])));
+    }
+
     if(strcmp_u(name,"spawn")==0){
         if(argc < 1){ ys_error(0,"spawn: need path"); return make_nil(); }
         Val path_val = eval_node(args[0], env);
