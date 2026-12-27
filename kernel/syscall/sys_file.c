@@ -2,6 +2,7 @@
 #include "../fs/vfs/vfs.h"
 #include "../fs/exfs/exfs.h"
 #include "../fs/pipe.h"
+#include "../fs/pty.h"
 #include "../drivers/blockdev.h"
 #include "../drivers/serial.h"
 #include "../proc/process.h"
@@ -88,6 +89,19 @@ int64_t sys_pipe(syscall_frame_t *f)
     user_fds[0] = kernel_fds[0];
     user_fds[1] = kernel_fds[1];
     return 0;
+}
+
+int64_t sys_openpty(syscall_frame_t *f)
+{
+    if (!uptr_ok(f->rdi, sizeof(int)) || !uptr_ok(f->rsi, sizeof(int))) return -1;
+    int *mfd = (int *)(uintptr_t)f->rdi;
+    int *sfd = (int *)(uintptr_t)f->rsi;
+    char *name_out = NULL;
+    if (f->rdx != 0) {
+        if (!uptr_ok(f->rdx, 32)) return -1;
+        name_out = (char *)(uintptr_t)f->rdx;
+    }
+    return pty_create(mfd, sfd, name_out, 32);
 }
 
 int64_t sys_readdir(syscall_frame_t *f)

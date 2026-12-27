@@ -110,7 +110,10 @@
 #define SYS_THREAD_JOIN    104
 #define SYS_GETTID         105
 #define SYS_SIGPROCMASK    106
-#define SYS_COUNT          107
+#define SYS_IOCTL          107
+#define SYS_OPENPTY        108
+#define SYS_POLL           109
+#define SYS_COUNT          110
 
 /*
  * syscall_frame_t
@@ -245,6 +248,9 @@ int64_t sys_spawn(syscall_frame_t *f);
 int64_t sys_stat(syscall_frame_t *f);
 int64_t sys_symlink(syscall_frame_t *f);
 int64_t sys_tty_set_raw(syscall_frame_t *f);
+int64_t sys_ioctl(syscall_frame_t *f);
+int64_t sys_openpty(syscall_frame_t *f);
+int64_t sys_poll(syscall_frame_t *f);
 int64_t sys_unlink(syscall_frame_t *f);
 int64_t sys_uptime(syscall_frame_t *f);
 int64_t sys_uptime_ticks(syscall_frame_t *f);

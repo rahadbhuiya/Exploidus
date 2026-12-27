@@ -196,6 +196,113 @@ int64_t sys_tty_set_raw(syscall_frame_t *f)
     return 0;
 }
 
+typedef struct {
+    uint32_t c_iflag;
+    uint32_t c_oflag;
+    uint32_t c_cflag;
+    uint32_t c_lflag;
+    uint8_t  c_cc[32];
+} k_termios_t;
+
+typedef struct {
+    uint16_t ws_row;
+    uint16_t ws_col;
+    uint16_t ws_xpixel;
+    uint16_t ws_ypixel;
+} k_winsize_t;
+
+#define EX_TCGETS     0x5401U
+#define EX_TCSETS     0x5402U
+#define EX_TIOCGWINSZ 0x5413U
+#define EX_ICANON     0x0002U
+#define EX_ECHO       0x0008U
+
+int64_t sys_ioctl(syscall_frame_t *f)
+{
+    int fd = (int)f->rdi;
+    uint64_t req = f->rsi;
+    uint64_t arg = f->rdx;
+
+    if (fd < 0 || fd > 2) return -1;
+
+    if (req == EX_TCGETS) {
+        if (!uptr_ok(arg, sizeof(k_termios_t))) return -1;
+        k_termios_t *t = (k_termios_t *)(uintptr_t)arg;
+        memset(t, 0, sizeof(*t));
+        bool raw = (g_current_proc && g_current_proc->pid == g_console_raw_pid);
+        if (!raw) t->c_lflag = EX_ICANON | EX_ECHO;
+        return 0;
+    }
+
+    if (req == EX_TCSETS) {
+        if (!uptr_ok(arg, sizeof(k_termios_t))) return -1;
+        const k_termios_t *t = (const k_termios_t *)(uintptr_t)arg;
+        if (!g_current_proc) return -1;
+        bool want_raw = ((t->c_lflag & EX_ICANON) == 0);
+        g_console_raw_pid = want_raw ? g_current_proc->pid : 0;
+        return 0;
+    }
+
+    if (req == EX_TIOCGWINSZ) {
+        if (!uptr_ok(arg, sizeof(k_winsize_t))) return -1;
+        k_winsize_t *ws = (k_winsize_t *)(uintptr_t)arg;
+        ws->ws_row = 25;
+        ws->ws_col = 80;
+        ws->ws_xpixel = 0;
+        ws->ws_ypixel = 0;
+        return 0;
+    }
+
+    return -1;
+}
+
+typedef struct {
+    int32_t fd;
+    int16_t events;
+    int16_t revents;
+} k_pollfd_t;
+
+#define EX_POLLIN  0x0001
+#define EX_POLLOUT 0x0004
+#define EX_POLLERR 0x0008
+#define EX_POLLNVAL 0x0020
+
+int64_t sys_poll(syscall_frame_t *f)
+{
+    uint64_t nfds = f->rsi;
+    int32_t timeout_ms = (int32_t)f->rdx;
+    if (nfds == 0) {
+        if (timeout_ms > 0) sched_yield();
+        return 0;
+    }
+    if (nfds > 64 || !uptr_ok(f->rdi, nfds * sizeof(k_pollfd_t))) return -1;
+    k_pollfd_t *fds = (k_pollfd_t *)(uintptr_t)f->rdi;
+
+    int ready = 0;
+    for (uint64_t i = 0; i < nfds; i++) {
+        fds[i].revents = 0;
+        if (fds[i].fd < 0) continue;
+        if (fds[i].fd == 0) {
+            if (fds[i].events & EX_POLLIN) {
+                if (g_cooked_ready_len > 0) {
+                    fds[i].revents |= EX_POLLIN;
+                    ready++;
+                }
+            }
+        } else {
+            if (fds[i].events & EX_POLLOUT) {
+                fds[i].revents |= EX_POLLOUT;
+                ready++;
+            } else if (fds[i].events & EX_POLLIN) {
+                fds[i].revents |= EX_POLLIN;
+                ready++;
+            }
+        }
+    }
+    if (ready == 0 && timeout_ms != 0) sched_yield();
+    return ready;
+}
+
 int64_t sys_kbd_read_nb(syscall_frame_t *f)
 {
     if (!uptr_ok(f->rdi, 1)) return -1;
@@ -425,6 +532,9 @@ static const syscall_fn_t g_syscall_table[SYS_COUNT] = {
     [SYS_THREAD_JOIN]    = sys_thread_join,
     [SYS_GETTID]         = sys_gettid,
     [SYS_SIGPROCMASK]    = sys_sigprocmask,
+    [SYS_IOCTL]          = sys_ioctl,
+    [SYS_OPENPTY]        = sys_openpty,
+    [SYS_POLL]           = sys_poll,
 };
 
 void syscall_dispatch(syscall_frame_t *frame)
