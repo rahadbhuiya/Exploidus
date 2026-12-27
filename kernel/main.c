@@ -416,8 +416,6 @@ void kernel_main(uint64_t mb_magic, uint64_t mb_info_phys)
     kprint("[FIM ] Starting file integrity monitor...\n");
     fim_init();
 
-    kprint("[HC  ] Starting HuddleCluster load balancer...\n");
-
     kprint("[ExFS] Attempting to mount root filesystem...\n");
     block_device_t *root_dev = NULL;
     if (ramdisk_is_available()) {
