@@ -34,7 +34,7 @@ SHELL_CFLAGS := -std=c11 -ffreestanding -fstack-protector-strong \
                 -fPIC -mno-red-zone                            \
                 -Wall -Wextra -Werror -Wno-unused-parameter   \
                 -D__EXPLOIDUS_USERSPACE__                      \
-                -Iuserspace/libc -O2
+                -Iuserspace/libc -Iuserspace/megh -O2
 
 USER_LDFLAGS := -nostdlib -z max-page-size=0x1000 --no-dynamic-linker
 
@@ -143,7 +143,8 @@ LIBC_C_SRCS := \
     userspace/libc/ctype.c \
     userspace/libc/assert.c \
     userspace/libc/stack_protector.c \
-    userspace/libc/termios.c
+    userspace/libc/termios.c \
+    userspace/megh/megh_core.c
 
 LIBC_OBJS := $(patsubst %.c, build/%.o, $(LIBC_C_SRCS))
 
@@ -372,6 +373,12 @@ build/userspace/libc/%.o: userspace/libc/%.c
 	@mkdir -p $(dir $@)
 	@echo "[CC]  libc: $<"
 	$(CC) $(SHELL_CFLAGS) -D__EXPLOIDUS_LIBC__ -c $< -o $@
+
+# Userspace megh memory-safety core objects
+build/userspace/megh/%.o: userspace/megh/%.c
+	@mkdir -p $(dir $@)
+	@echo "[CC]  megh: $<"
+	$(CC) $(SHELL_CFLAGS) -c $< -o $@
 
 # Shell C objects — use SHELL_CFLAGS (debug, libc include)
 build/userspace/shell/%.o: userspace/shell/%.c
