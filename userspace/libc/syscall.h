@@ -906,3 +906,17 @@ static inline int pipe(int fds[2])
 {
     return (int)syscall1(SYS_PIPE, (uint64_t)(uintptr_t)fds);
 }
+
+#define SYS_IOCTL   107
+#define SYS_OPENPTY 108
+
+static inline int ioctl(int fd, uint64_t req, void *arg)
+{
+    return (int)syscall3(SYS_IOCTL, (uint64_t)fd, req, (uint64_t)(uintptr_t)arg);
+}
+
+static inline int openpty(int *amaster, int *aslave, char *name)
+{
+    return (int)syscall3(SYS_OPENPTY, (uint64_t)(uintptr_t)amaster,
+                         (uint64_t)(uintptr_t)aslave, (uint64_t)(uintptr_t)name);
+}
