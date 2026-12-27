@@ -23,6 +23,10 @@ jobs:
           clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
             tests/test_installer.c -o /tmp/test_installer && /tmp/test_installer
           clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
+            tests/test_termios.c -o /tmp/test_termios && /tmp/test_termios
+          clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
+            tests/test_posix_abi.c -o /tmp/test_posix_abi && /tmp/test_posix_abi
+          clang -std=c11 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror \
             tests/stress_host.c kernel/crypto/blake3.c -o /tmp/stress_host && /tmp/stress_host
 
       - name: Build and run libFuzzer (15s)

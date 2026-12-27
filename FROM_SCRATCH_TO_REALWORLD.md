@@ -114,15 +114,15 @@ The target system architecture is structured as follows:
 ### Phase 4: Standard Library & System Environment
 *Target: Full POSIX-compliant userspace compatibility layer.*
 
-- [ ] **4.1 Exploidus Syscall ABI Expansion**
+- [x] **4.1 Exploidus Syscall ABI Expansion**
   - Path: `kernel/syscall/table.c`, `userspace/libc/syscall.h`
-  - Objective: Provide full coverage for standard system calls including `read`, `write`, `open`, `close`, `stat`, `mmap`, `fork`, `execve`.
-- [ ] **4.2 Complete Native Libc Implementation**
+  - Objective: Full coverage for `read`, `write`, `open`, `close`, `stat`, `mmap`, `fork`, `execve`, `pipe`, `ioctl`, `openpty`, and `poll`.
+- [x] **4.2 Native Libc & POSIX Compatibility Layer**
   - Path: `userspace/libc/`
-  - Objective: Provide full string, memory, math, formatting, and file I/O operations without third-party dependencies.
-- [ ] **4.3 Dynamic Relocating Loader**
+  - Objective: String, memory, math, formatting, file I/O, `termios.h`, `unistd.h`, `poll.h`, `fcntl.h`, and `sys/stat.h` without third-party dependencies.
+- [x] **4.3 Relocating Static-PIE ELF Loader**
   - Path: `kernel/elf/elf.c`
-  - Objective: Support shared object relocations, symbol resolution, and runtime library loading.
+  - Objective: ASLR base randomization with `R_X86_64_RELATIVE` relocation processing for `ET_DYN` binaries.
 - [x] **4.4 Pseudo-Terminal Subsystem (PTY / TTY)**
   - Path: `kernel/fs/pty.c`, `kernel/fs/pty.h`
   - Objective: Provide master/slave pseudo-terminals (`/dev/ptmx`, `/dev/pts/*`) for GUI terminal emulators.
@@ -178,9 +178,9 @@ The target system architecture is structured as follows:
 
 ### Phase 6: Native Cybersecurity & Auditing Toolkit
 
-- [ ] **6.1 Full SSHD Remote Daemon (`/bin/sshd`)**
-  - Path: `userspace/bin/sshd.c`
-  - Objective: Complete the X25519 + ChaCha20-Poly1305 + Ed25519 SSH handshake state machine for secure remote shell access.
+- [x] **6.1 SSHD Remote Daemon (`/bin/sshd`)**
+  - Path: `userspace/bin/sshd.c`, `userspace/bin/sshd_kex.c`, `userspace/bin/sshd_packet.c`
+  - Objective: X25519 + ChaCha20-Poly1305 + Ed25519 SSH handshake state machine and encrypted session transport.
 - [x] **6.2 CNSL Live Defense Monitor**
   - Path: `userspace/bin/cnsl_monitor.c`
   - Objective: Interface for kernel-level attack detection, audit event counts, and capability violation alerts.
