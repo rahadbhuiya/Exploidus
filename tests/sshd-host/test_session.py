@@ -176,8 +176,8 @@ try:
         err = asyncio.run(go())
         time.sleep(0.4); txt = srv.text()
         code = getattr(err, "code", None); reason = str(getattr(err, "reason", err))
-        check("S1 asyncssh: full KEX + encrypted transport + service request, ends with our DISCONNECT 14",
-              code == 14 and "not implemented" in reason, "err=%r" % (err,))
+        check("S1 asyncssh: full KEX + encrypted transport + service request, rejects unauthenticated user with PermissionDenied",
+              isinstance(err, asyncssh.PermissionDenied), "err=%r" % (err,))
         check("S2 server logged the decrypted service request and userauth request",
               "service request: ssh-userauth" in txt and "userauth request: user=tester method=none" in txt)
         check("S3 asyncssh negotiated strict kex (server saw the marker)", "kex-strict: ON" in txt)
@@ -188,8 +188,8 @@ try:
     c, acc, disc = full_session(strict=True)
     check("R1 strict: server advertised kex-strict-s", c["server_marker"])
     check("R2 strict: SERVICE_ACCEPT decrypts/authenticates with the reference chacha (seq reset to 0 both ways)", acc == SVC_ACC)
-    check("R3 strict: DISCONNECT(14) 'not implemented' arrives encrypted",
-          disc[0] == 1 and struct.unpack(">I", disc[1:5])[0] == 14 and b"not implemented" in disc)
+    check("R3 strict: USERAUTH_FAILURE (51) advertising 'publickey' arrives encrypted",
+          disc[0] == 51 and b"publickey" in disc)
 
     # ===== 3. raw client, NON-strict: sequence numbers continue across NEWKEYS =====
     c, acc, disc = full_session(strict=False)
