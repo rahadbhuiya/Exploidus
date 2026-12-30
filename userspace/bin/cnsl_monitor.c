@@ -10,6 +10,17 @@ static void print_uint(uint64_t n)
     while (i--) putc(buf[i]);
 }
 
+static void print_ipv4(uint32_t ip)
+{
+    print_uint(ip & 0xFF);
+    putc('.');
+    print_uint((ip >> 8) & 0xFF);
+    putc('.');
+    print_uint((ip >> 16) & 0xFF);
+    putc('.');
+    print_uint((ip >> 24) & 0xFF);
+}
+
 int main(void)
 {
     println("=== Exploidus CNSL Defense Monitor ===");
@@ -33,7 +44,19 @@ int main(void)
     puts("Capability denials:   "); print_uint(denied); putc('\n');
     puts("Capability forgeries: "); print_uint(forgery); putc('\n');
 
-    if (denied > 0 || forgery > 0) {
+    static cnsl_list_entry_t blocked[32];
+    int blocked_n = cnsl_list_ips(blocked, 32);
+    uint64_t active_blocks = (blocked_n > 0) ? (uint64_t)blocked_n : 0;
+    puts("Active CNSL blocks:   "); print_uint(active_blocks); putc('\n');
+    for (uint64_t i = 0; i < active_blocks; i++) {
+        puts("  - ");
+        print_ipv4(blocked[i].ip);
+        puts(" (ttl=");
+        print_uint(blocked[i].ttl_secs);
+        println("s)");
+    }
+
+    if (denied > 0 || forgery > 0 || active_blocks > 0) {
         println("Status: [ALERT] Security policy violations detected");
     } else {
         println("Status: [CLEAN] No active policy violations");
